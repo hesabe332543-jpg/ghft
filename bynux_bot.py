@@ -669,7 +669,7 @@ def send_game_launch(api, chat_id, game_url):
         send(
             api, chat_id,
             "🎮 شاشة اللعبة جاهزة في ملفات المشروع، لكن رابط HTTPS لم يُضبط بعد. "
-            "فعّل GitHub Pages ثم ضع الرابط في GAME_WEBAPP_URL داخل config_local.py.",
+            "رابط لعبة حارس القلعة مضبوط تلقائياً على Vercel.",
             MAIN_MENU,
         )
         return
@@ -891,7 +891,7 @@ def main():
     if game_url:
         print("🎮 رابط اللعبة:", game_url)
     else:
-        print("⚠️ رابط اللعبة غير مضبوط بعد. أضف GAME_WEBAPP_URL بعد نشر GitHub Pages.")
+        print("⚠️ تعذر قراءة رابط اللعبة. تحقق من اتصال الإنترنت وإعدادات الرابط.")
     print("🎮 مركز الألعاب يعمل الآن. أرسل /start في Telegram.")
 
     offset = None
