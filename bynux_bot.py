@@ -48,6 +48,8 @@ def load_game_url():
             url = str(local_url).strip()
         except (ImportError, AttributeError):
             url = ""
+    if not url:
+        url = "https://ghft-beta.vercel.app/"
     if url and not url.startswith("https://"):
         raise ValueError("رابط اللعبة يجب أن يبدأ بـ https://")
     return url
