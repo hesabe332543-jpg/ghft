@@ -1,38 +1,69 @@
 # 🎮 حارس القلعة ومركز الألعاب العربي
 
-بوت Telegram مع لعبة أكشن رسومية HTML5 تعمل داخل Telegram Mini App.
+مستودع عام يحتوي على لعبة أكشن رسومية HTML5، وبوت Telegram مكتوب بلغة Python.
 
-## افتح اللعبة
-https://hesabe332543-jpg.github.io/ghft/
+## تشغيل اللعبة على الويب
 
-ملف اللعبة: [game/index.html](game/index.html)
+بعد تفعيل GitHub Pages من إعدادات المستودع، افتح:
+
+**https://hesabe332543-jpg.github.io/ghft/**
+
+ملف البداية موجود في `index.html` بجذر المستودع، ومصدر اللعبة الأصلي في `game/index.html`.
+
+## نشر GitHub Pages من الفرع main
+
+1. افتح [إعدادات Pages](https://github.com/hesabe332543-jpg/ghft/settings/pages).
+2. في **Build and deployment** اختر **Deploy from a branch**.
+3. اختر الفرع **main** والمجلد **/(root)** ثم اضغط **Save**.
+4. بعد اكتمال النشر سيظهر رابط الموقع في صفحة Pages.
+
+لا نستخدم GitHub Actions للنشر في هذا المستودع؛ النشر من الفرع لا يحتاج إلى سير عمل Actions.
 
 ## مكونات المشروع
-- `game/index.html`: لعبة حارس القلعة بشاشة رسومية وتحكم باللمس، وهجوم ومهارة وخصوم يتحكم بهم الكمبيوتر.
-- `bot.py`: بوت Telegram وزر فتح اللعبة.
-- `bynux_bot.py`: نسخة Python واحدة قابلة للاستيراد في Bynux.
-- `games.py`: منطق الألعاب النصية.
-- `config.py`: إعداد Token ورابط Mini App.
+
+- `index.html`: الصفحة الرئيسية المنشورة للعبة.
+- `game/index.html`: مصدر لعبة حارس القلعة.
+- `bot.py`: نقطة تشغيل بوت Telegram متعدد الملفات.
+- `bynux_bot.py`: نسخة Python موحدة للاستيراد في Bynux.
+- `build_bynux.py`: أداة توليد النسخة الموحدة من ملفات المصدر.
+- `config.py`: إعداد Token ورابط اللعبة.
+- `config_local.example.py`: مثال لإعداد محلي.
 - `telegram_api.py`: اتصال Telegram Bot API.
-- `storage.py`: حفظ ملفات اللاعبين محلياً.
-- `tests/`: اختبارات.
+- `storage.py`: حفظ بيانات اللاعبين محلياً.
+- `games.py`: منطق خمس ألعاب نصية.
+- `tests/`: اختبارات منطق اللعبة والربط.
 
-## نشر GitHub Pages
-1. افتح **Settings → Pages**.
-2. في **Build and deployment → Source** اختر **GitHub Actions**.
-3. افتح **Actions** وتابع مهمة **Deploy Telegram Mini App**.
-4. عند نجاح النشر افتح الرابط أعلاه.
+## ربط اللعبة بالبوت
 
-## تشغيل Bynux
-1. استخدم `bot.py` مع الملفات الأخرى أو `bynux_bot.py` وحده.
-2. انسخ `config_local.example.py` باسم `config_local.py` محلياً.
-3. أدخل رمز BotFather في `BOT_TOKEN` واترك رابط اللعبة كما هو.
-4. شغّل البوت، ثم أرسل `/start` في Telegram واضغط **🎮 العب الآن**.
+على جهاز Bynux، انسخ `config_local.example.py` باسم `config_local.py`، ثم ضع رمز BotFather ورابط اللعبة داخله:
 
-لا ترفع رمز Telegram أو ملف إعدادك المحلي أو بيانات اللاعبين إلى GitHub.
+```python
+BOT_TOKEN = "ضع_رمزك_محلياً"
+GAME_WEBAPP_URL = "https://hesabe332543-jpg.github.io/ghft/"
+```
 
-## ملاحظات
-- اللعبة الحالية لاعب واحد ضد وحوش الكمبيوتر.
-- اللعب مع صديق يحتاج مرحلة تطوير لاحقة وخادماً للغرف.
-- استمرار البوت يحتاج بقاء Python قيد التشغيل.
-- بيانات اللاعبين محفوظة محلياً حالياً.
+شغّل `bot.py` مع بقية الملفات، أو استخدم `bynux_bot.py` كنسخة موحدة. بعد تشغيل البوت، أرسل `/start` واضغط زر «🎮 العب الآن».
+
+## الأمان
+
+هذا مستودع عام. لا ترفع أبداً:
+- رمز Telegram Bot Token.
+- ملف `config_local.py`.
+- ملف بيانات اللاعبين `bynux_game_data.json`.
+
+هذه الملفات مستثناة عبر `.gitignore`. ملف المثال لا يحتوي على أي أسرار.
+
+## الاختبارات
+
+لتشغيل اختبارات Python محلياً:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## حدود النسخة الحالية
+
+- «حارس القلعة» لعبة لاعب واحد ضد وحوش يتحكم بها الكمبيوتر.
+- اللعب مع صديق لم يُنفذ بعد.
+- حفظ نتيجة اللعبة الرسومية على خادم لم يُنفذ بعد.
+- يجب إبقاء سكربت البوت قيد التشغيل حتى يستقبل رسائل Telegram.
