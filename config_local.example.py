@@ -3,4 +3,4 @@
 BOT_TOKEN = ""
 
 # رابط Mini App في المستودع العام ghft:
-GAME_WEBAPP_URL = "https://hesabe332543-jpg.github.io/ghft/"
+GAME_WEBAPP_URL = "https://ghft-beta.vercel.app/"
