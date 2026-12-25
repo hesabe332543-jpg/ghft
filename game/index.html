@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080f1d">
+<title>حارس القلعة</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--gold:#ffd36a;--blue:#55c8ff;--panel:rgba(13,25,45,.92)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07101d;color:#f4f7ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none}
+body{display:flex;justify-content:center;align-items:stretch;background:radial-gradient(ellipse at 50% 0%,#19375b 0%,#081321 58%,#050a12 100%)}
+ #app{position:relative;width:min(100vw,520px);height:100vh;height:100dvh;min-height:480px;overflow:hidden;background:linear-gradient(180deg,rgba(9,21,39,.5),rgba(5,11,21,.92))}
+header{position:absolute;z-index:3;top:env(safe-area-inset-top,8px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #355274;border-radius:18px;background:var(--panel);box-shadow:0 8px 25px #0006}
+.brand{font-weight:900;font-size:17px;color:var(--gold)}.sub{font-size:11px;color:#a9c0db}
+.stats{display:flex;gap:9px;align-items:center;font-size:12px;font-weight:800}.stat{white-space:nowrap}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;z-index:2;top:82px;left:16px;right:16px;display:grid;gap:8px;pointer-events:none}
+.healthrow{display:flex;justify-content:space-between;font-size:12px;font-weight:800;text-shadow:0 2px 5px #000}
+.bar{height:10px;background:#26364b;border:1px solid #5a6c82;border-radius:20px;overflow:hidden;box-shadow:0 3px 10px #0008}.fill{height:100%;width:100%;background:linear-gradient(90deg,#30db88,#b3f77c);transition:width .15s}.enemyfill{background:linear-gradient(90deg,#ff4c61,#ffb04d)}
+#message{position:absolute;z-index:4;top:150px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:30px;background:#09182bd9;border:1px solid #42658a;color:#eaf6ff;font-size:13px;font-weight:800;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+.controls{position:absolute;z-index:3;bottom:calc(env(safe-area-inset-bottom,8px) + 14px);left:15px;right:15px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{width:132px;height:132px;position:relative;border-radius:50%;border:2px solid #8db5d466;background:#142a46a8;box-shadow:inset 0 0 24px #6ccaff20;pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:54px;height:54px;border-radius:50%;left:37px;top:37px;background:linear-gradient(145deg,#c3eaff,#3d83bb);border:2px solid #e6f6ff;box-shadow:0 5px 16px #0008;pointer-events:none}
+.actions{display:flex;gap:10px;align-items:end;pointer-events:auto}
+.action{border:2px solid #b8d8ef66;color:#fff;font-weight:900;border-radius:50%;display:grid;place-items:center;box-shadow:0 7px 18px #0008;touch-action:none;user-select:none}
+#attack{width:82px;height:82px;background:radial-gradient(circle at 35% 25%,#ffb36a,#c83c38 75%);font-size:15px}
+#skill{width:64px;height:64px;background:radial-gradient(circle at 35% 25%,#b5a5ff,#5843bb 75%);font-size:12px}
+.action:active{transform:scale(.94);filter:brightness(1.2)}
+#overlay{position:absolute;z-index:8;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:#030914c9;backdrop-filter:blur(8px)}
+.card{width:100%;max-width:370px;padding:25px 20px;border:1px solid #42678b;border-radius:26px;background:linear-gradient(155deg,#172b47,#0a1425);text-align:center;box-shadow:0 20px 60px #0009}
+.logo{font-size:54px}.card h1{margin:5px 0 8px;color:var(--gold);font-size:27px}.card p{color:#c2d3e7;line-height:1.8;margin:8px 0 18px}
+.primary{width:100%;border:0;border-radius:16px;padding:15px;background:linear-gradient(100deg,#ffc75d,#ff8d4e);color:#241405;font-size:17px;font-weight:1000;box-shadow:0 7px 20px #ff9d3e33}
+.secondary{margin-top:10px;background:#203957;color:#eaf6ff}
+.hidden{display:none!important}
+footer{position:absolute;z-index:2;bottom:calc(env(safe-area-inset-bottom,8px) + 154px);left:0;right:0;text-align:center;color:#b7c9dc;font-size:11px;text-shadow:0 2px 4px #000;pointer-events:none}
+@media(max-height:650px){.pad{width:108px;height:108px}#stick{left:27px;top:27px}.controls{bottom:10px}#attack{width:72px;height:72px}#skill{width:56px;height:56px}footer{bottom:125px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+ <div><div class="brand">🛡️ حارس القلعة</div><div class="sub">مغامرة ضد وحوش الكمبيوتر</div></div>
+ <div class="stats"><span class="stat">⭐ <b id="wave">1</b></span><span class="stat">💎 <b id="score">0</b></span><span class="stat">❤️ <b id="hptext">100</b></span></div>
+</header>
+<div class="hud">
+ <div class="healthrow"><span>❤️ صحتك</span><span id="heroLabel">100 / 100</span></div>
+ <div class="bar"><div class="fill" id="heroBar"></div></div>
+ <div class="healthrow"><span>👹 صحة الوحش</span><span id="enemyLabel">—</span></div>
+ <div class="bar"><div class="fill enemyfill" id="enemyBar"></div></div>
+</div>
+<div id="message"></div>
+<canvas id="stage"></canvas>
+<footer>حرّك العصا الزرقاء • اضغط هجوم لمهاجمة الوحش • المهارة تضرب المنطقة حولك</footer>
+<div class="controls">
+ <div class="pad" id="pad"><div id="stick"></div></div>
+ <div class="actions"><button class="action" id="skill">⚡<br>مهارة</button><button class="action" id="attack">⚔️<br>هجوم</button></div>
+</div>
+<div id="overlay">
+ <div class="card">
+  <div class="logo">🏰⚔️</div>
+  <h1 id="overlayTitle">حارس القلعة</h1>
+  <p id="overlayText">قاتل الوحوش، تفادَ هجماتها، واصمد أمام موجات الأعداء. الكمبيوتر يتحكم بالوحوش ويلاحقك!</p>
+  <button class="primary" id="start">ابدأ اللعب</button>
+  <button class="primary secondary" id="how">طريقة اللعب</button>
+ </div>
+</div>
+</div>
+<script>
+(() => {
+"use strict";
+const tg=window.Telegram && window.Telegram.WebApp;
+try{if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#080f1d");if(tg.setBackgroundColor)tg.setBackgroundColor("#080f1d");}}catch(e){}
+const $=id=>document.getElementById(id);
+const canvas=$("stage"),ctx=canvas.getContext("2d");
+let W=360,H=640,dpr=1,last=0,running=false,ended=false,hero,enemies=[],particles=[],wave=1,score=0,spawnTimer=0,attackCooldown=0,skillCooldown=0,invuln=0,move={x:0,y:0},joystick=false,frame=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){const r=$("app").getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);canvas.style.width=W+"px";canvas.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0);if(hero){hero.x=clamp(hero.x,24,W-24);hero.y=clamp(hero.y,170,H-170)}}
+addEventListener("resize",resize);resize();
+function say(t){$("message").textContent=t;$("message").style.opacity=1;clearTimeout(say.timer);say.timer=setTimeout(()=>$("message").style.opacity=0,1250)}
+function reset(){hero={x:W/2,y:H*.67,r:15,hp:100,max:100,speed:190,face:0};enemies=[];particles=[];wave=1;score=0;spawnTimer=.5;attackCooldown=0;skillCooldown=0;invuln=0;ended=false;updateHud();spawnEnemy();spawnEnemy();say("انتبه! الوحوش قادمة");}
+function spawnEnemy(){const side=Math.floor(Math.random()*4);let x=side===0?-25:side===1?W+25:Math.random()*W;let y=side===2?145:side===3?H-145:145+Math.random()*(H-290);const boss=wave%4===0&&enemies.length===0;const hp=boss?150+wave*10:34+wave*7;enemies.push({x,y,r:boss?24:15,hp,max:hp,speed:(boss?42:55)+wave*2,hit:0,boss,attack:Math.random()*.8});}
+function burst(x,y,color,n=10){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=30+Math.random()*150;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.4,color,size:2+Math.random()*4})}}
+function hitEnemy(e,damage){e.hp-=damage;e.hit=.12;burst(e.x,e.y,"#ffd36a",5);if(e.hp<=0){score+=e.boss?50:10;burst(e.x,e.y,e.boss?"#ff8a55":"#8ce8ff",e.boss?30:14);enemies=enemies.filter(x=>x!==e);updateHud();if(enemies.length===0){wave++;hero.hp=Math.min(hero.max,hero.hp+12);say("موجة جديدة! +12 صحة");spawnTimer=1.1;}}}
+function attack(){if(!running||ended||attackCooldown>0)return;attackCooldown=.38;let target=null,dist=68;for(const e of enemies){const d=Math.hypot(e.x-hero.x,e.y-hero.y);if(d<dist){dist=d;target=e}}if(target){hitEnemy(target,25+wave*2);say("ضربة ناجحة!")}else{burst(hero.x+Math.cos(hero.face)*35,hero.y+Math.sin(hero.face)*35,"#9eeaff",4)}}
+function skill(){if(!running||ended||skillCooldown>0)return;skillCooldown=5;burst(hero.x,hero.y,"#a88cff",38);for(const e of [...enemies])if(Math.hypot(e.x-hero.x,e.y-hero.y)<125)hitEnemy(e,48+wave*3);say("⚡ موجة الطاقة!")}
+function update(dt){if(!running||ended)return;frame+=dt;attackCooldown=Math.max(0,attackCooldown-dt);skillCooldown=Math.max(0,skillCooldown-dt);invuln=Math.max(0,invuln-dt);hero.x=clamp(hero.x+move.x*hero.speed*dt,20,W-20);hero.y=clamp(hero.y+move.y*hero.speed*dt,155,H-145);if(Math.hypot(move.x,move.y)>.1)hero.face=Math.atan2(move.y,move.x);
+spawnTimer-=dt;if(spawnTimer<=0&&enemies.length<Math.min(3+Math.floor(wave/2),8)){spawnEnemy();spawnTimer=Math.max(.7,2.3-wave*.1)}
+for(const e of [...enemies]){const dx=hero.x-e.x,dy=hero.y-e.y,d=Math.hypot(dx,dy)||1;e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;e.attack-=dt;if(d<e.r+hero.r+5&&e.attack<=0&&invuln<=0){const dmg=e.boss?15:8;hero.hp-=dmg;invuln=.55;e.attack=e.boss?1.0:1.25;burst(hero.x,hero.y,"#ff6375",9);say("تلقيت ضربة!");if(hero.hp<=0){hero.hp=0;endGame(false)}}}
+for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;p.life-=dt}particles=particles.filter(p=>p.life>0);updateHud();}
+function updateHud(){$("wave").textContent=wave;$("score").textContent=score;$("hptext").textContent=Math.ceil(hero?.hp||0);$("heroLabel").textContent=Math.ceil(hero?.hp||0)+" / 100";$("heroBar").style.width=clamp(hero?.hp||0,0,100)+"%";const e=enemies[0];$("enemyLabel").textContent=e?Math.ceil(e.hp)+" / "+e.max:"—";$("enemyBar").style.width=e?clamp(e.hp/e.max*100,0,100)+"%":"0%"}
+function draw(){ctx.clearRect(0,0,W,H);const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#142d49");bg.addColorStop(.55,"#0b1c30");bg.addColorStop(1,"#08111e");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ctx.strokeStyle="#4d82a022";ctx.lineWidth=1;for(let x=0;x<W;x+=36){ctx.beginPath();ctx.moveTo(x,125);ctx.lineTo(x,H-95);ctx.stroke()}for(let y=145;y<H-95;y+=36){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ctx.fillStyle="#203b56";ctx.fillRect(0,125,W,8);ctx.fillRect(0,H-105,W,8);ctx.fillStyle="#5a86a5";for(let x=10;x<W;x+=44){ctx.fillRect(x,125,22,5);ctx.fillRect(x,H-105,22,5)}
+for(const p of particles){ctx.globalAlpha=clamp(p.life*2,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+for(const e of enemies){ctx.save();ctx.translate(e.x,e.y);ctx.shadowBlur=e.boss?24:13;ctx.shadowColor=e.boss?"#ff5a3c":"#c14c66";ctx.fillStyle=e.boss?"#9d3349":"#a54460";ctx.beginPath();ctx.arc(0,0,e.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle="#ffd8a8";ctx.beginPath();ctx.arc(-5,-3,3,0,7);ctx.arc(5,-3,3,0,7);ctx.fill();ctx.fillStyle="#24121c";ctx.fillRect(-e.r,-e.r-10,e.r*2,4);ctx.fillStyle="#ff596a";ctx.fillRect(-e.r,-e.r-10,e.r*2*clamp(e.hp/e.max,0,1),4);ctx.restore()}
+if(hero){ctx.save();ctx.translate(hero.x,hero.y);ctx.rotate(hero.face);if(invuln>0)ctx.globalAlpha=.55+Math.sin(frame*35)*.3;ctx.shadowBlur=18;ctx.shadowColor="#54caff";ctx.fillStyle="#2b8dc5";ctx.beginPath();ctx.arc(0,0,hero.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle="#d9f5ff";ctx.beginPath();ctx.arc(4,-4,5,0,7);ctx.fill();ctx.fillStyle="#ffd36a";ctx.fillRect(8,-3,18,5);ctx.fillStyle="#17324b";ctx.fillRect(-10,9,20,5);ctx.restore()}
+ctx.fillStyle="#c4d9ef";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText("الموجة "+wave,W/2,H-119);}
+function loop(t){const dt=Math.min((t-last)/1000||0,.04);last=t;update(dt);draw();requestAnimationFrame(loop)}
+function endGame(win){ended=true;running=false;$("overlay").classList.remove("hidden");$("overlayTitle").textContent=win?"انتصرت! 🏆":"انتهت المعركة 💥";$("overlayText").textContent=(win?"أحسنت!":"لا تستسلم، حاول مرة أخرى!")+" وصلت إلى الموجة "+wave+" وجمعت "+score+" نقطة. العب من جديد وحاول تحطيم رقمك."; $("start").textContent="العب مرة أخرى";$("how").classList.add("hidden")}
+$("start").addEventListener("click",()=>{reset();$("overlay").classList.add("hidden");$("how").classList.remove("hidden");running=true;});
+$("how").addEventListener("click",()=>{$("overlayText").textContent="اسحب العصا الزرقاء لتحريك البطل. اضغط ⚔️ عندما يقترب الوحش. ⚡ تطلق ضربة قوية حولك وتعود بعد 5 ثوانٍ. لا تدع الوحوش تلمسك!";});
+$("attack").addEventListener("pointerdown",e=>{e.preventDefault();attack()});
+$("skill").addEventListener("pointerdown",e=>{e.preventDefault();skill()});
+const pad=$("pad"),stick=$("stick");
+function moveStick(e){const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=r.width*.34,d=Math.hypot(dx,dy)||1;if(d>max){dx=dx/d*max;dy=dy/d*max}move={x:dx/max,y:dy/max};stick.style.transform="translate("+dx+"px,"+dy+"px)"}
+pad.addEventListener("pointerdown",e=>{e.preventDefault();joystick=true;pad.setPointerCapture(e.pointerId);moveStick(e)});
+pad.addEventListener("pointermove",e=>{if(joystick)moveStick(e)});
+function release(){joystick=false;move={x:0,y:0};stick.style.transform="translate(0,0)"}
+pad.addEventListener("pointerup",release);pad.addEventListener("pointercancel",release);pad.addEventListener("lostpointercapture",release);
+addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="a")move.x=-1;if(e.key==="ArrowRight"||e.key==="d")move.x=1;if(e.key==="ArrowUp"||e.key==="w")move.y=-1;if(e.key==="ArrowDown"||e.key==="s")move.y=1;if(e.key===" "){attack();e.preventDefault()}if(e.key==="Shift")skill()});
+addEventListener("keyup",e=>{if(["ArrowLeft","ArrowRight","a","d"].includes(e.key))move.x=0;if(["ArrowUp","ArrowDown","w","s"].includes(e.key))move.y=0});
+reset();running=false;requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
