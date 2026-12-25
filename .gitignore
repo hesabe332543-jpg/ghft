@@ -1,0 +1,9 @@
+# Secrets and local runtime data
+.env
+.env.*
+config_local.py
+bynux_game_data.json
+bynux_game_data.json.tmp
+__pycache__/
+*.py[cod]
+.pytest_cache/
