@@ -295,6 +295,7 @@ public final class AudioEngine {
         int family;
         double phase;
         double phase2;
+        double lfoPhase;
         long randomState;
         double baseHz;
         float[] oneShot;
@@ -309,6 +310,7 @@ public final class AudioEngine {
             this.age = 0L;
             this.phase = 0.0;
             this.phase2 = 0.0;
+            this.lfoPhase = 0.0;
             this.baseHz = event.frequency;
             this.randomState = ((long)(event.frequency * 997.0) ^ serial) + 0x1234abcdL;
             if (family >= 20) {
@@ -358,28 +360,33 @@ public final class AudioEngine {
             envelope *= Math.min(1.0, remaining / .035);
 
             double hz = baseHz;
-            if (family == 2 || family == 5 || family == 9 || family == 12)
-                hz *= 1.0 + 0.0035 * Math.sin(2.0 * Math.PI * 5.0 * seconds);
+            if (family == 2 || family == 5 || family == 9 || family == 12) {
+                lfoPhase += 2.0 * Math.PI * 5.0 / sampleRate;
+                if (lfoPhase >= 2.0 * Math.PI) lfoPhase -= 2.0 * Math.PI;
+                hz *= 1.0 + 0.0035 * WaveTables.sine(lfoPhase);
+            }
 
             phase += 2.0 * Math.PI * hz / sampleRate;
+            if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI;
             phase2 += 2.0 * Math.PI * hz * 2.01 / sampleRate;
-            double fundamental = Math.sin(phase);
-            double harmonic = Math.sin(phase2);
+            if (phase2 >= 2.0 * Math.PI) phase2 -= 2.0 * Math.PI;
+            double fundamental = WaveTables.sine(phase);
+            double harmonic = WaveTables.sine(phase2);
             double value;
             switch (family) {
-                case 1: value = fundamental * .78 + harmonic * .16 + Math.sin(phase * 3.01) * .06; break;
+                case 1: value = fundamental * .78 + harmonic * .16 + WaveTables.sine(phase * 3.01) * .06; break;
                 case 2: value = saw(phase) * .48 + fundamental * .35 + harmonic * .17; break;
-                case 3: value = fundamental * .88 + Math.sin(phase * 3.0) * .09 + Math.sin(phase * 4.0) * .03; break;
-                case 4: value = fundamental * .58 + Math.sin(phase * 2.76) * .27 + Math.sin(phase * 4.1) * .15; break;
-                case 5: value = saw(phase) * .26 + fundamental * .57 + Math.sin(phase * 3.0) * .17; break;
+                case 3: value = fundamental * .88 + WaveTables.sine(phase * 3.0) * .09 + WaveTables.sine(phase * 4.0) * .03; break;
+                case 4: value = fundamental * .58 + WaveTables.sine(phase * 2.76) * .27 + WaveTables.sine(phase * 4.1) * .15; break;
+                case 5: value = saw(phase) * .26 + fundamental * .57 + WaveTables.sine(phase * 3.0) * .17; break;
                 case 6: value = triangle(phase) * .72 + fundamental * .28; break;
                 case 7: value = saw(phase) * .34 + fundamental * .48 + harmonic * .18; break;
-                case 8: value = fundamental * .68 + Math.sin(phase * 2.99) * .23 + Math.sin(phase * 5.01) * .09; break;
+                case 8: value = fundamental * .68 + WaveTables.sine(phase * 2.99) * .23 + WaveTables.sine(phase * 5.01) * .09; break;
                 case 9: value = saw(phase) * .55 + triangle(phase) * .3 + fundamental * .15; break;
                 case 10: value = saw(phase) * .42 + fundamental * .58; break;
-                case 11: value = fundamental * .65 + Math.sin(phase * 3.93) * .24 + Math.sin(phase * 6.1) * .11; break;
-                case 12: value = saw(phase) * .45 + Math.sin(phase * 1.99) * .4 + Math.sin(phase * 3.01) * .15; break;
-                case 15: value = fundamental * .48 + Math.sin(phase * 2.0) * .27 + Math.sin(phase * 3.0) * .17 + Math.sin(phase * 5.0) * .08; break;
+                case 11: value = fundamental * .65 + WaveTables.sine(phase * 3.93) * .24 + WaveTables.sine(phase * 6.1) * .11; break;
+                case 12: value = saw(phase) * .45 + WaveTables.sine(phase * 1.99) * .4 + WaveTables.sine(phase * 3.01) * .15; break;
+                case 15: value = fundamental * .48 + WaveTables.sine(phase * 2.0) * .27 + WaveTables.sine(phase * 3.0) * .17 + WaveTables.sine(phase * 5.0) * .08; break;
                 default: value = fundamental; break;
             }
 
@@ -388,12 +395,7 @@ public final class AudioEngine {
             return (float)(value * envelope * event.volume * .42);
         }
 
-        private static double saw(double phase) {
-            double x = (phase / (2.0 * Math.PI)) % 1.0;
-            return 2.0 * x - 1.0;
-        }
-        private static double triangle(double phase) {
-            return 2.0 / Math.PI * Math.asin(Math.sin(phase));
-        }
+        private static double saw(double phase) { return WaveTables.saw(phase); }
+        private static double triangle(double phase) { return WaveTables.triangle(phase); }
     }
 }
