@@ -246,7 +246,7 @@ public final class MainActivity extends Activity {
         add(actionButton("حفظ WAV في تطبيقات الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
         add(actionButton("تحكم بالمسارات · Mute / Solo", PANEL_2, v -> showTrackControls()), 0, 8);
         status = text("قاموس " + InstrumentCatalog.size() +
-            " اسم آلة · 64 صوتًا متزامنًا · مجدول دقيق على مستوى عينة الصوت · طبول محفوظة كعينات قصيرة.", 11, MUTED, false);
+            " اسم آلة · 64 صوتًا متزامنًا · Velocity وSidechain وGlide وFX · مقاطع متكررة · عينات طبول قصيرة.", 11, MUTED, false);
         add(status, 0, 10);
         add(actionButton("عرض قاموس الآلات الموسيقية", PANEL_2, v -> showInstrumentCatalog()), 0, 8);
     }
@@ -316,6 +316,9 @@ public final class MainActivity extends Activity {
                 solo.setChecked(track.optBoolean("solo", false));
                 solo.setOnCheckedChangeListener((button, checked) -> {
                     if (checked) mute.setChecked(false);
+                });
+                mute.setOnCheckedChangeListener((button, checked) -> {
+                    if (checked) solo.setChecked(false);
                 });
                 row.addView(solo);
 
