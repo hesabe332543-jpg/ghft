@@ -204,8 +204,8 @@ public final class AudioEngine {
                 double hz = baseHz;
                 if (instrumentCode == 2 || instrumentCode == 5 || instrumentCode == 9 || instrumentCode == 12)
                     hz *= 1.0 + 0.0035 * Math.sin(2 * Math.PI * 5.0 * seconds);
-                phase += 2 * Math.PI * hz / SAMPLE_RATE;
-                phase2 += 2 * Math.PI * hz * 2.01 / SAMPLE_RATE;
+                phase += 2 * Math.PI * hz / sampleRate;
+                phase2 += 2 * Math.PI * hz * 2.01 / sampleRate;
                 double fundamental = Math.sin(phase);
                 double harmonic = Math.sin(phase2);
                 switch (instrumentCode) {
@@ -251,7 +251,7 @@ public final class AudioEngine {
                 instrument.equals("surdo") || instrument.equals("timpani")) {
                 double start = instrument.equals("timpani") ? Math.max(55, baseHz) : 48;
                 double pitch = start + 105 * Math.exp(-seconds * 22);
-                phase += 2 * Math.PI * pitch / SAMPLE_RATE;
+                phase += 2 * Math.PI * pitch / sampleRate;
                 return Math.sin(phase) * Math.exp(-seconds * (instrument.equals("taiko") ? 4.2 : 7.5));
             }
             if (n.equals("tom") || n.equals("low") || n.equals("ge") || n.equals("gum") ||
@@ -264,7 +264,7 @@ public final class AudioEngine {
                 instrument.equals("davul") || instrument.equals("tapan") ||
                 instrument.equals("nagara") || instrument.equals("talking_drum")) {
                 double pitch = (n.equals("dha") || n.equals("dum") || n.equals("ge")) ? 95 : 155;
-                phase += 2 * Math.PI * (pitch + 45 * Math.exp(-seconds * 15)) / SAMPLE_RATE;
+                phase += 2 * Math.PI * (pitch + 45 * Math.exp(-seconds * 15)) / sampleRate;
                 double body = Math.sin(phase) * Math.exp(-seconds * 5.2);
                 double slap = randomSigned() * Math.exp(-seconds * 16) * .38;
                 return body * .72 + slap;
@@ -280,7 +280,7 @@ public final class AudioEngine {
                 double decay = (n.equals("crash") || instrument.equals("crash_cymbal") ||
                     instrument.equals("gong") || instrument.equals("tam_tam")) ? 2.0 :
                     (n.equals("ride") || instrument.equals("ride_cymbal")) ? 4.5 : 13.0;
-                double metallic = Math.sin(phase += 2 * Math.PI * 317 / SAMPLE_RATE) * .22;
+                double metallic = Math.sin(phase += 2 * Math.PI * 317 / sampleRate) * .22;
                 return (noise * .72 + metallic) * Math.exp(-seconds * decay);
             }
             if (n.equals("clap") || n.equals("snare") || n.equals("ta") || n.equals("na") ||
@@ -288,7 +288,7 @@ public final class AudioEngine {
                 instrument.equals("snare_drum") || instrument.equals("claves") ||
                 instrument.equals("woodblock") || instrument.equals("temple_blocks") ||
                 instrument.equals("castanets") || instrument.equals("triangle")) {
-                phase += 2 * Math.PI * (instrument.equals("triangle") ? 620 : 185) / SAMPLE_RATE;
+                phase += 2 * Math.PI * (instrument.equals("triangle") ? 620 : 185) / sampleRate;
                 return (noise * .72 + Math.sin(phase) * .28) * Math.exp(-seconds * 9.5);
             }
             return noise * Math.exp(-seconds * 10);
