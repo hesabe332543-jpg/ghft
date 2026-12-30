@@ -1,6 +1,6 @@
 package com.sokoon.player;
 
-import java.util.HashMap;
+import java.util.ArrayList;\nimport java.util.Collections;\nimport java.util.List;\nimport java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -194,5 +194,11 @@ public final class InstrumentCatalog {
 
     public static int size() {
         return FAMILY.size();
+    }
+
+    public static List<String> names() {
+        List<String> values = new ArrayList<>(FAMILY.keySet());
+        Collections.sort(values);
+        return Collections.unmodifiableList(values);
     }
 }
