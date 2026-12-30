@@ -239,8 +239,47 @@ public final class MainActivity extends Activity {
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
         add(actionButton("تحويل وحفظ WAV في الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
-        status = text("يدعم: drums · guitar · bass · brass · piano · strings · flute · bell · pad", 11, MUTED, false);
+        status = text("قاموس سكون يتعرّف على " + InstrumentCatalog.size() +
+            " اسمًا للآلات الموسيقية العالمية، ويولّدها بأصوات إلكترونية خفيفة.", 11, MUTED, false);
         add(status, 0, 10);
+        add(actionButton("عرض قاموس الآلات الموسيقية", PANEL_2, v -> showInstrumentCatalog()), 0, 8);
+    }
+
+    private void showInstrumentCatalog() {
+        StringBuilder rows = new StringBuilder();
+        for (String name : InstrumentCatalog.names()) {
+            rows.append(name).append("   ·   ").append(instrumentFamilyLabel(InstrumentCatalog.family(name))).append("\\n");
+        }
+        ScrollView scroll = new ScrollView(this);
+        TextView list = text(rows.toString(), 12, TEXT, false);
+        list.setTypeface(Typeface.MONOSPACE);
+        list.setPadding(dp(14), dp(12), dp(14), dp(12));
+        scroll.addView(list);
+        new AlertDialog.Builder(this)
+            .setTitle("قاموس الآلات · " + InstrumentCatalog.size())
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .show();
+    }
+
+    private String instrumentFamilyLabel(int family) {
+        switch (family) {
+            case 1: return "بيانو";
+            case 2: return "وتريات قوسية";
+            case 3: return "فلوت وصفير";
+            case 4: return "أجراس وآلات مطروقة";
+            case 5: return "نفخ خشبي";
+            case 6: return "باس";
+            case 7: return "أورغن وخلفيات";
+            case 8: return "وترية بالنقر";
+            case 9: return "نحاسيات";
+            case 10: return "سينث إلكتروني";
+            case 11: return "مفاتيح كهربائية";
+            case 12: return "آلات حرة الريشة";
+            case 15: return "أصوات وكورال";
+            case 20: return "إيقاع وطبول";
+            default: return "صوت مركّب";
+        }
     }
 
     private void showLibrary() {
