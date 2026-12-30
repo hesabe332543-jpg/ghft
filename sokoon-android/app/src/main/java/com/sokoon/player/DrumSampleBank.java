@@ -16,15 +16,22 @@ final class DrumSampleBank {
     static void preload(List<ScoreParser.Event> events, int sampleRate) {
         for (ScoreParser.Event event : events) {
             if (InstrumentCatalog.isPercussion(event.instrument)) {
-                String key = keyFor(event.instrument, event.note);
-                CACHE.computeIfAbsent(sampleRate + ":" + key, ignored -> generate(key, sampleRate));
+                get(event.instrument, event.note, sampleRate);
             }
         }
     }
 
     static float[] get(String instrument, String note, int sampleRate) {
         String key = keyFor(instrument, note);
-        return CACHE.computeIfAbsent(sampleRate + ":" + key, ignored -> generate(key, sampleRate));
+        String cacheKey = sampleRate + ":" + key;
+        synchronized (CACHE) {
+            float[] sample = CACHE.get(cacheKey);
+            if (sample == null) {
+                sample = generate(key, sampleRate);
+                CACHE.put(cacheKey, sample);
+            }
+            return sample;
+        }
     }
 
     private static String keyFor(String instrumentName, String noteName) {
