@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -239,10 +240,97 @@ public final class MainActivity extends Activity {
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
         add(actionButton("حفظ WAV في تطبيقات الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
+        add(actionButton("تحكم بالمسارات · Mute / Solo", PANEL_2, v -> showTrackControls()), 0, 8);
         status = text("قاموس " + InstrumentCatalog.size() +
             " اسم آلة · 64 صوتًا متزامنًا · مجدول دقيق على مستوى عينة الصوت · طبول محفوظة كعينات قصيرة.", 11, MUTED, false);
         add(status, 0, 10);
         add(actionButton("عرض قاموس الآلات الموسيقية", PANEL_2, v -> showInstrumentCatalog()), 0, 8);
+    }
+
+
+    private void showTrackControls() {
+        if (editor == null) return;
+        try {
+            JSONObject scoreRoot = new JSONObject(editor.getText().toString());
+            JSONArray tracks = scoreRoot.optJSONArray("tracks");
+            if (tracks == null || tracks.length() == 0) {
+                toast("لا توجد مسارات لإدارتها.");
+                return;
+            }
+
+            ScrollView scroll = new ScrollView(this);
+            LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(dp(6), dp(8), dp(6), dp(8));
+            CheckBox[] muteChecks = new CheckBox[tracks.length()];
+            CheckBox[] soloChecks = new CheckBox[tracks.length()];
+
+            for (int i = 0; i < tracks.length(); i++) {
+                JSONObject track = tracks.optJSONObject(i);
+                if (track == null) continue;
+                String name = track.optString("name",
+                    track.optString("instrument", "المسار " + (i + 1)));
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(8), dp(5), dp(8), dp(5));
+                row.setBackground(round(PANEL, 12));
+
+                TextView label = text((i + 1) + ". " + name, 12, TEXT, true);
+                row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+
+                CheckBox mute = new CheckBox(this);
+                mute.setText("كتم");
+                mute.setTextColor(MUTED);
+                mute.setTextSize(11);
+                mute.setMinHeight(dp(44));
+                mute.setChecked(track.optBoolean("mute", false));
+                row.addView(mute);
+
+                CheckBox solo = new CheckBox(this);
+                solo.setText("Solo");
+                solo.setTextColor(GOLD);
+                solo.setTextSize(11);
+                solo.setMinHeight(dp(44));
+                solo.setChecked(track.optBoolean("solo", false));
+                solo.setOnCheckedChangeListener((button, checked) -> {
+                    if (checked) mute.setChecked(false);
+                });
+                row.addView(solo);
+
+                muteChecks[i] = mute;
+                soloChecks[i] = solo;
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.bottomMargin = dp(7);
+                list.addView(row, params);
+            }
+            scroll.addView(list);
+
+            new AlertDialog.Builder(this)
+                .setTitle("كتم وعزل المسارات")
+                .setMessage("كتم يمنع المسار من العزف. Solo يعزف المسار المحدد وحده، ويمكن عزل أكثر من مسار.")
+                .setView(scroll)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تطبيق", (dialog, which) -> {
+                    try {
+                        for (int i = 0; i < tracks.length(); i++) {
+                            JSONObject track = tracks.optJSONObject(i);
+                            if (track == null) continue;
+                            if (muteChecks[i] != null) track.put("mute", muteChecks[i].isChecked());
+                            if (soloChecks[i] != null) track.put("solo", soloChecks[i].isChecked());
+                        }
+                        String updated = scoreRoot.toString(2);
+                        editor.setText(updated);
+                        prefs.edit().putString("last_score", updated).apply();
+                        if (status != null) status.setText("تم تحديث كتم وعزل المسارات. شغّل المقطوعة لسماع التغيير.");
+                        toast("تم تطبيق إعدادات المسارات");
+                    } catch (JSONException e) {
+                        toast("تعذر حفظ إعدادات المسارات.");
+                    }
+                })
+                .show();
+        } catch (Exception e) {
+            toast("افحص كود JSON أولًا قبل إدارة المسارات: " + e.getMessage());
+        }
     }
 
     private void showInstrumentCatalog() {
