@@ -204,36 +204,50 @@ public final class AudioEngine {
 
         int render(short[] output, int requestedFrames, float volume) {
             int frames = Math.max(0, Math.min(requestedFrames, output.length / 2));
-            for (int i = 0; i < frames; i++) {
-                // Activate every event due on this exact sample frame.
+            int outFrame = 0;
+
+            while (outFrame < frames) {
+                // One scheduling pass per event boundary, not once per sample.
                 while (eventCursor < score.events.size() &&
                        eventStartFrames[eventCursor] <= framePosition) {
                     startVoice(score.events.get(eventCursor));
                     eventCursor++;
                 }
 
-                double left = 0.0;
-                double right = 0.0;
-                for (Voice voice : voices) {
-                    if (!voice.active) continue;
-                    float sample = voice.nextSample(sampleRate);
-                    left += sample * (voice.pan > 0 ? 1.0 - voice.pan : 1.0);
-                    right += sample * (voice.pan < 0 ? 1.0 + voice.pan : 1.0);
+                int segmentFrames = frames - outFrame;
+                if (eventCursor < score.events.size()) {
+                    long untilNextEvent = eventStartFrames[eventCursor] - framePosition;
+                    if (untilNextEvent > 0)
+                        segmentFrames = (int)Math.min(segmentFrames, untilNextEvent);
                 }
+                if (segmentFrames <= 0) continue;
 
-                // Linked stereo soft-knee limiter: fast gain reduction, slow recovery.
-                double outputPeak = Math.max(Math.abs(left), Math.abs(right)) *
-                    Math.max(0.0, volume) * 1.22;
-                double targetGain = outputPeak > 0.88 ? 0.88 / outputPeak : 1.0;
-                double coefficient = targetGain < limiterGain ? 0.24 : 0.0018;
-                limiterGain += (targetGain - limiterGain) * coefficient;
+                int segmentEnd = outFrame + segmentFrames;
+                while (outFrame < segmentEnd) {
+                    double left = 0.0;
+                    double right = 0.0;
+                    for (Voice voice : voices) {
+                        if (!voice.active) continue;
+                        float sample = voice.nextSample(sampleRate);
+                        left += sample * (voice.pan > 0 ? 1.0 - voice.pan : 1.0);
+                        right += sample * (voice.pan < 0 ? 1.0 + voice.pan : 1.0);
+                    }
 
-                double gain = Math.max(0.0, volume) * 1.22 * limiterGain;
-                left = softClip(left * gain);
-                right = softClip(right * gain);
-                output[i * 2] = (short)(Math.max(-1.0, Math.min(1.0, left)) * 32767.0);
-                output[i * 2 + 1] = (short)(Math.max(-1.0, Math.min(1.0, right)) * 32767.0);
-                framePosition++;
+                    double outputPeak = Math.max(Math.abs(left), Math.abs(right)) *
+                        Math.max(0.0, volume) * 1.22;
+                    double targetGain = outputPeak > 0.88 ? 0.88 / outputPeak : 1.0;
+                    double coefficient = targetGain < limiterGain ? 0.24 : 0.0018;
+                    limiterGain += (targetGain - limiterGain) * coefficient;
+
+                    double gain = Math.max(0.0, volume) * 1.22 * limiterGain;
+                    left = softClip(left * gain);
+                    right = softClip(right * gain);
+                    output[outFrame * 2] = (short)(Math.max(-1.0, Math.min(1.0, left)) * 32767.0);
+                    output[outFrame * 2 + 1] = (short)(Math.max(-1.0, Math.min(1.0, right)) * 32767.0);
+
+                    outFrame++;
+                    framePosition++;
+                }
             }
             return frames;
         }
