@@ -57,7 +57,8 @@ final class DrumSampleBank {
             instrument.equals("cabasa") || instrument.equals("shekere") ||
             instrument.equals("caxixi") || instrument.equals("rainstick") ||
             instrument.equals("sleigh_bells") || instrument.equals("zills") ||
-            instrument.equals("finger_cymbals")) return "shaker";
+            instrument.equals("finger_cymbals") || instrument.equals("tambourine") ||
+            instrument.equals("riq") || instrument.equals("req")) return "shaker";
         if (instrument.equals("tabla") || instrument.equals("dayan") ||
             instrument.equals("bayan") || instrument.equals("darbuka") ||
             instrument.equals("doumbek") || instrument.equals("dumbek") ||
@@ -78,6 +79,14 @@ final class DrumSampleBank {
                 note.equals("dhoom") || note.equals("low") || note.equals("boom")) return "hand_low";
             return "hand_high";
         }
+        if (note.equals("tom") || note.equals("low") || note.equals("ge") ||
+            note.equals("gum") || note.equals("dha") || note.equals("dhoom") ||
+            note.equals("tun") || note.equals("open") || note.equals("tone") ||
+            note.equals("floor_tom") || note.equals("high_tom") || note.equals("mid_tom"))
+            return (note.equals("dha") || note.equals("dum") || note.equals("ge") ||
+                note.equals("dhoom") || note.equals("low")) ? "hand_low" : "hand_high";
+        if (instrument.equals("timpani") || instrument.equals("taiko") ||
+            instrument.equals("odaiko") || instrument.equals("nagara")) return "hand_low";
         if (instrument.equals("cowbell") || instrument.equals("agogo") ||
             instrument.equals("triangle") || instrument.equals("woodblock") ||
             instrument.equals("temple_blocks") || instrument.equals("claves") ||
