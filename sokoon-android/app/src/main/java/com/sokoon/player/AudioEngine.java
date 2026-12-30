@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AudioEngine {
     public interface Listener { void onFinished(); }
 
-    private static final int SAMPLE_RATE = 44100;
+    static final int SAMPLE_RATE = 44100;
     private static final int BLOCK_FRAMES = 512;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile boolean paused = false;
@@ -151,7 +151,7 @@ public final class AudioEngine {
         }
     }
 
-    private static final class Voice {
+    static final class Voice {
         final ScoreParser.Event event;
         final float pan;
         final long totalFrames;
