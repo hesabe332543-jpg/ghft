@@ -2,10 +2,6 @@ name: Build Sokoon Android APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "sokoon-android/**"
-      - ".github/workflows/build-sokoon.yml"
 
 permissions:
   contents: read
