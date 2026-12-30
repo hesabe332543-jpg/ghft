@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
     private void showInstrumentCatalog() {
         StringBuilder rows = new StringBuilder();
         for (String name : InstrumentCatalog.names()) {
-            rows.append(name).append("   ·   ").append(instrumentFamilyLabel(InstrumentCatalog.family(name))).append("\\n");
+            rows.append(name).append("   ·   ").append(instrumentFamilyLabel(InstrumentCatalog.family(name))).append("\n");
         }
         ScrollView scroll = new ScrollView(this);
         TextView list = text(rows.toString(), 12, TEXT, false);
