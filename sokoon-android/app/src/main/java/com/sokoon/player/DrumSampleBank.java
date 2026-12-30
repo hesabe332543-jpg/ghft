@@ -41,9 +41,14 @@ final class DrumSampleBank {
         if (note.equals("crash") || note.equals("splash") ||
             instrument.equals("crash_cymbal") || instrument.equals("splash_cymbal")) return "crash";
         if (note.equals("ride") || instrument.equals("ride_cymbal")) return "ride";
+        if (note.equals("open_hat") || note.equals("open-hi-hat") ||
+            instrument.equals("open_hat")) return "open_hat";
+        if (note.equals("rim") || instrument.equals("rim_shot")) return "rim";
+        if (note.equals("clap") || instrument.equals("hand_clap")) return "clap";
         if (note.equals("hat") || note.equals("hi-hat") || note.equals("hihat") ||
+            note.equals("closed_hat") || note.equals("pedal_hat") ||
             instrument.equals("hi_hat") || instrument.equals("closed_hat") ||
-            instrument.equals("open_hat") || instrument.equals("pedal_hat")) return "hat";
+            instrument.equals("pedal_hat")) return "hat";
         if (note.equals("kick") || note.equals("bass") || note.equals("dum") ||
             note.equals("doom") || note.equals("boom") || note.equals("low_boom") ||
             instrument.equals("kick_drum") || instrument.equals("bass_drum") ||
@@ -101,7 +106,10 @@ final class DrumSampleBank {
             case "crash": seconds = 1.45; break;
             case "gong": seconds = 1.8; break;
             case "ride": seconds = .85; break;
-            case "hat": seconds = .16; break;
+            case "hat": seconds = .14; break;
+            case "open_hat": seconds = .42; break;
+            case "rim": seconds = .16; break;
+            case "clap": seconds = .30; break;
             case "shaker": seconds = .28; break;
             case "kick": seconds = .42; break;
             case "snare": seconds = .32; break;
@@ -144,7 +152,26 @@ final class DrumSampleBank {
                 case "hat": {
                     value = noise - lastNoise * .35;
                     lastNoise = noise;
-                    envelope = Math.exp(-t * 23.0);
+                    envelope = Math.exp(-t * 29.0);
+                    break;
+                }
+                case "open_hat": {
+                    value = noise - lastNoise * .25;
+                    lastNoise = noise;
+                    envelope = Math.exp(-t * 7.4);
+                    break;
+                }
+                case "rim": {
+                    phase += 2.0 * Math.PI * 940.0 / sampleRate;
+                    phase2 += 2.0 * Math.PI * 1460.0 / sampleRate;
+                    value = noise * .22 + Math.sin(phase) * .52 + Math.sin(phase2) * .26;
+                    envelope = Math.exp(-t * 22.0);
+                    break;
+                }
+                case "clap": {
+                    double burst = (t < .018 ? 1.0 : (t < .045 ? .58 : (t < .078 ? .34 : .0)));
+                    value = noise * burst;
+                    envelope = Math.exp(-t * 9.0);
                     break;
                 }
                 case "crash": {
