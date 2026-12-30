@@ -239,8 +239,8 @@ public final class MainActivity extends Activity {
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
         add(actionButton("حفظ WAV في تطبيقات الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
-        status = text("قاموس سكون يتعرّف على " + InstrumentCatalog.size() +
-            " اسمًا للآلات الموسيقية العالمية، ويولّدها بأصوات إلكترونية خفيفة.", 11, MUTED, false);
+        status = text("قاموس " + InstrumentCatalog.size() +
+            " اسم آلة · 64 صوتًا متزامنًا · مجدول دقيق على مستوى عينة الصوت · طبول محفوظة كعينات قصيرة.", 11, MUTED, false);
         add(status, 0, 10);
         add(actionButton("عرض قاموس الآلات الموسيقية", PANEL_2, v -> showInstrumentCatalog()), 0, 8);
     }
