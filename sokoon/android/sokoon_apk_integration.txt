@@ -1,0 +1,35 @@
+سكون — ربط الحفظ المباشر في مجلد الموسيقى داخل APK
+
+الملفات:
+- انسخ مشغّل سكون من مجلد sokoon إلى app/src/main/assets/sokoon_player.html.
+- أضف SokoonAudioBridge.kt إلى مجلد مصدر Kotlin في تطبيق Android. أضف سطر package المناسب إن كان المشروع يستخدم حزمة.
+- اربط الجسر قبل تحميل الصفحة:
+
+webView.settings.javaScriptEnabled = true
+webView.addJavascriptInterface(
+    SokoonAudioBridge(applicationContext),
+    "SokoonAndroid"
+)
+webView.loadUrl("file:///android_asset/sokoon_player.html")
+
+تنبيه أمني مهم:
+لا تضف SokoonAndroid إلى WebView يفتح مواقع أو صفحات غير موثوقة؛ جسر JavaScript يستطيع استدعاء كتابة الملفات. اربطه فقط بصفحة HTML المحلية المضمّنة داخل التطبيق.
+
+Android 10 وما بعده:
+يستخدم الجسر MediaStore لحفظ الملف داخل Music/Sokoon، ولا يحتاج إذن تخزين عام لحفظ الصوت الذي ينشئه التطبيق.
+
+Android 9 وأقدم:
+أضف إلى AndroidManifest.xml:
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+واطلب الإذن وقت التشغيل قبل الحفظ:
+if (android.os.Build.VERSION.SDK_INT >= 23 &&
+    android.os.Build.VERSION.SDK_INT <= 28 &&
+    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+    requestPermissions(
+        arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+        4102
+    )
+}
+
+بعد ذلك أعد بناء APK وثبته. تحويل صفحة HTML إلى APK أو منح إذن تخزين من إعدادات الهاتف وحدهما لا يضيفان الجسر البرمجي.
