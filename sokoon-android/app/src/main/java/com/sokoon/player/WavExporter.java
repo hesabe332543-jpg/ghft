@@ -23,7 +23,7 @@ import java.util.List;
 public final class WavExporter {
     public interface ProgressListener { void onProgress(int percent); }
 
-    private static final int CHANNELS = 2;
+    private static final int EXPORT_SAMPLE_RATE = 22050; // Smaller files and lower conversion cost on modest phones.\n    private static final int CHANNELS = 2;
     private static final int BITS = 16;
     private static final int BLOCK_FRAMES = 512;
 
@@ -33,13 +33,13 @@ public final class WavExporter {
                                        String requestedName, float masterVolume,
                                        ProgressListener progress) throws Exception {
         String name = safeName(requestedName);
-        int sampleRate = AudioEngine.SAMPLE_RATE;
+        int sampleRate = EXPORT_SAMPLE_RATE;
         long frames = (long)Math.ceil(score.durationSeconds * sampleRate);
         long dataBytes = frames * CHANNELS * (BITS / 8);
         if (dataBytes > 180L * 1024L * 1024L)
             throw new IllegalArgumentException("ملف WAV المتوقع كبير جدًا. قصّر المقطوعة لتقليل الحجم.");
         if (Build.VERSION.SDK_INT >= 29) {
-            return saveWithMediaStore(context, score, name, masterVolume, progress, dataBytes);
+            return saveWithMediaStore(context, score, name, masterVolume, progress, dataBytes, sampleRate);
         }
         if (Build.VERSION.SDK_INT >= 23 &&
             context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -50,7 +50,7 @@ public final class WavExporter {
         if (!folder.exists() && !folder.mkdirs()) throw new IllegalStateException("تعذر إنشاء Music/Sokoon.");
         File file = uniqueFile(folder, name, "wav");
         try (OutputStream output = new BufferedOutputStream(new FileOutputStream(file), 64 * 1024)) {
-            renderWav(output, score, masterVolume, progress, frames, dataBytes);
+            renderWav(output, score, masterVolume, progress, frames, dataBytes, sampleRate);
         } catch (Exception e) {
             //noinspection ResultOfMethodCallIgnored
             file.delete();
@@ -63,19 +63,19 @@ public final class WavExporter {
 
     private static String saveWithMediaStore(Context context, ScoreParser.Score score,
                                              String name, float masterVolume,
-                                             ProgressListener progress, long dataBytes) throws Exception {
+                                             ProgressListener progress, long dataBytes, int sampleRate) throws Exception {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name + ".wav");
         values.put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav");
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Sokoon");
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);\n        values.put(MediaStore.Audio.Media.TITLE, name);\n        values.put(MediaStore.Audio.Media.ARTIST, "Sokoon");\n        values.put(MediaStore.Audio.Media.ALBUM, "مقطوعات سكون");\n        values.put(MediaStore.Audio.Media.IS_MUSIC, 1);\n        values.put(MediaStore.Audio.Media.DURATION, Math.round(score.durationSeconds * 1000.0));
         Uri uri = context.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IllegalStateException("تعذر إنشاء ملف في مكتبة الموسيقى.");
         try {
             OutputStream raw = context.getContentResolver().openOutputStream(uri, "w");
             if (raw == null) throw new IllegalStateException("تعذر فتح ملف الصوت للكتابة.");
             try (OutputStream output = new BufferedOutputStream(raw, 64 * 1024)) {
-                long frames = (long)Math.ceil(score.durationSeconds * AudioEngine.SAMPLE_RATE);
+                long frames = (long)Math.ceil(score.durationSeconds * sampleRate);
                 renderWav(output, score, masterVolume, progress, frames, dataBytes);
             }
             ContentValues done = new ContentValues();
@@ -102,8 +102,8 @@ public final class WavExporter {
             int framesThisBlock = (int)Math.min(BLOCK_FRAMES, totalFrames - frame);
             for (int i = 0; i < framesThisBlock; i++, frame++) {
                 while (cursor < events.size() &&
-                    (long)(events.get(cursor).startSeconds * AudioEngine.SAMPLE_RATE) <= frame) {
-                    if (voices.size() < 48) voices.add(new AudioEngine.Voice(events.get(cursor), AudioEngine.SAMPLE_RATE));
+                    (long)(events.get(cursor).startSeconds * sampleRate) <= frame) {
+                    if (voices.size() < 48) voices.add(new AudioEngine.Voice(events.get(cursor), sampleRate));
                     cursor++;
                 }
                 double left = 0.0;
@@ -131,7 +131,7 @@ public final class WavExporter {
         if (progress != null) progress.onProgress(100);
     }
 
-    private static void writeHeader(OutputStream out, long dataSize) throws Exception {
+    private static void writeHeader(OutputStream out, long dataSize, int sampleRate) throws Exception {
         long fileSize = 36L + dataSize;
         writeAscii(out, "RIFF");
         writeIntLE(out, (int)fileSize);
@@ -140,8 +140,8 @@ public final class WavExporter {
         writeIntLE(out, 16);
         writeShortLE(out, 1);
         writeShortLE(out, CHANNELS);
-        writeIntLE(out, AudioEngine.SAMPLE_RATE);
-        writeIntLE(out, AudioEngine.SAMPLE_RATE * CHANNELS * BITS / 8);
+        writeIntLE(out, sampleRate);
+        writeIntLE(out, sampleRate * CHANNELS * BITS / 8);
         writeShortLE(out, CHANNELS * BITS / 8);
         writeShortLE(out, BITS);
         writeAscii(out, "data");
