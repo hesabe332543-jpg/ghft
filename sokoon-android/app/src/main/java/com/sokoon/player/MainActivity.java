@@ -238,7 +238,7 @@ public final class MainActivity extends Activity {
         row2.addView(space(7));
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
-        add(actionButton("تحويل وحفظ WAV في الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
+        add(actionButton("حفظ WAV في تطبيقات الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
         status = text("قاموس سكون يتعرّف على " + InstrumentCatalog.size() +
             " اسمًا للآلات الموسيقية العالمية، ويولّدها بأصوات إلكترونية خفيفة.", 11, MUTED, false);
         add(status, 0, 10);
@@ -434,7 +434,7 @@ public final class MainActivity extends Activity {
         name.setText("مقطوعة سكون");
         new AlertDialog.Builder(this)
             .setTitle("تصدير المقطوعة إلى WAV")
-            .setMessage("سيتم توليد الصوت وحفظه داخل مجلد Music/Sokoon. قد يستغرق التحويل بعض الوقت حسب طول المقطوعة والهاتف.")
+            .setMessage("سيُنشأ ملف WAV بجودة خفيفة 22.05 kHz ثم يُحفظ في Music/Sokoon ويُفهرس في مكتبة الموسيقى. الحجم التقريبي 5 ميبيبايت لكل دقيقة.")
             .setView(name)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("بدء التحويل", (d, w) -> {
@@ -562,7 +562,7 @@ public final class MainActivity extends Activity {
         button.setText(label);
         button.setTextSize(12);
         button.setAllCaps(false);
-        button.setTextColor(TEXT);
+        button.setTextColor((color == GOLD || color == PURPLE) ? BG : TEXT);
         button.setMinHeight(dp(44));
         button.setPadding(dp(10), dp(5), dp(10), dp(5));
         button.setBackground(round(color, 13));
