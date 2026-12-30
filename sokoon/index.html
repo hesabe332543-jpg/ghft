@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100d1d">
+<title>سكون | مشغّل المقطوعات</title>
+<style>
+html,body{margin:0;min-height:100%;background:#100d1d;color:#f7f3ff;font-family:Tahoma,Arial,sans-serif}
+#loading{min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box;line-height:2}
+#loading small{color:#aaa2c3}
+</style>
+</head>
+<body>
+<div id="loading">♫ سكون<br><small>جارٍ تحميل مشغّل الموسيقى...</small></div>
+<script>
+(async()=>{
+  const count=9;
+  try{
+    const files=Array.from({length:count},(_,i)=>'source-parts/part-'+String(i+1).padStart(2,'0')+'.txt');
+    const response=await Promise.all(files.map(async path=>{
+      const r=await fetch(path,{cache:'no-store'});
+      if(!r.ok)throw new Error('تعذر تحميل '+path+' ('+r.status+')');
+      return r.text();
+    }));
+    const source=response.join('');
+    if(!source.startsWith('<!DOCTYPE html>'))throw new Error('ملفات المصدر غير مكتملة.');
+    document.open();
+    document.write(source);
+    document.close();
+  }catch(e){
+    document.getElementById('loading').innerHTML='تعذّر فتح سكون<br><small>'+String(e.message||e)+'</small><br><small>افتح المستودع وتأكد من وجود مجلد source-parts.</small>';
+  }
+})();
+</script>
+</body>
+</html>
