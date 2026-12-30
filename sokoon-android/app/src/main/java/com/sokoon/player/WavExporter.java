@@ -161,7 +161,7 @@ public final class WavExporter {
         StringBuilder clean = new StringBuilder();
         for (int i = 0; i < name.length(); i++) {
             char ch = name.charAt(i);
-            clean.append((ch < 32 || ch == '/' || ch == '\\\\' || ch == ':' ||
+            clean.append((ch < 32 || ch == '/' || ch == '\\' || ch == ':' ||
                 ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') ? ' ' : ch);
         }
         name = clean.toString().trim();
