@@ -104,10 +104,11 @@ public final class AudioEngine {
     }
 
     private void renderLoop(ScoreParser.Score score, AudioTrack local) {
-        Mixer mixer = new Mixer(score, SAMPLE_RATE);
         short[] pcm = new short[RENDER_BLOCK_FRAMES * 2];
         boolean completedNaturally = false;
         try {
+            // Build and preload the mixer on the audio worker, never on the UI thread.
+            Mixer mixer = new Mixer(score, SAMPLE_RATE);
             local.play();
             while (running.get()) {
                 if (paused) {
