@@ -191,6 +191,7 @@ public final class AudioEngine {
         private final int fxDelayLeft;
         private final int fxDelayRight;
         private int fxCursor = 0;
+        private long fxTailFrames = 0;
 
         Mixer(ScoreParser.Score score, int sampleRate) {
             this.score = score;
@@ -218,7 +219,7 @@ public final class AudioEngine {
         boolean isFinished() {
             if (eventCursor < score.events.size()) return false;
             for (Voice voice : voices) if (voice.active) return false;
-            return true;
+            return fxTailFrames <= 0;
         }
 
         int render(short[] output, int requestedFrames, float volume) {
@@ -275,6 +276,9 @@ public final class AudioEngine {
                     fxRight[fxCursor] = (float)(sendRight + echoLeft * 0.16);
                     fxCursor++;
                     if (fxCursor >= fxLeft.length) fxCursor = 0;
+                    if (Math.abs(sendLeft) + Math.abs(sendRight) > 0.00001)
+                        fxTailFrames = Math.max(fxTailFrames, (long)(sampleRate * 0.36));
+                    else if (fxTailFrames > 0) fxTailFrames--;
 
                     if (score.sidechainEnabled && duckGain < 0.99999) {
                         duckGain += (1.0 - duckGain) * duckReleaseCoefficient;
