@@ -12,24 +12,27 @@ html,body{margin:0;min-height:100%;background:#100d1d;color:#f7f3ff;font-family:
 </style>
 </head>
 <body>
-<div id="loading">♫ سكون<br><small>جارٍ تحميل مشغّل الموسيقى...</small></div>
+<div id="loading">♫ سكون<br><small>جارٍ تجهيز مشغّل الموسيقى...</small></div>
 <script>
 (async()=>{
-  const count=9;
   try{
-    const files=Array.from({length:count},(_,i)=>'source-parts/part-'+String(i+1).padStart(2,'0')+'.txt');
-    const response=await Promise.all(files.map(async path=>{
+    if(!('DecompressionStream' in window))throw new Error('المتصفح لا يدعم فك ضغط ملفات المشغّل. حدّث Chrome أو افتح المصدر الكامل من المستودع.');
+    const paths=Array.from({length:5},(_,i)=>'source-pack-'+String(i+1).padStart(2,'0')+'.txt');
+    const packs=await Promise.all(paths.map(async path=>{
       const r=await fetch(path,{cache:'no-store'});
       if(!r.ok)throw new Error('تعذر تحميل '+path+' ('+r.status+')');
       return r.text();
     }));
-    const source=response.join('');
-    if(!source.startsWith('<!DOCTYPE html>'))throw new Error('ملفات المصدر غير مكتملة.');
+    const binary=atob(packs.join(''));
+    const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const source=await new Response(stream).text();
+    if(!source.startsWith('<!DOCTYPE html>'))throw new Error('ملف المشغّل المستخرج غير مكتمل.');
     document.open();
     document.write(source);
     document.close();
   }catch(e){
-    document.getElementById('loading').innerHTML='تعذّر فتح سكون<br><small>'+String(e.message||e)+'</small><br><small>افتح المستودع وتأكد من وجود مجلد source-parts.</small>';
+    document.getElementById('loading').innerHTML='تعذّر فتح سكون<br><small>'+String(e.message||e)+'</small><br><small>تأكد من اكتمال ملفات source-pack وافتح الصفحة عبر GitHub Pages.</small>';
   }
 })();
 </script>
