@@ -336,11 +336,19 @@ public final class AudioEngine {
         }
 
         private double percussionEnvelope(String instrument, String note, double seconds) {
-            if (note.equals("crash") || instrument.equals("crash_cymbal") ||
-                instrument.equals("gong") || instrument.equals("tam_tam")) return Math.exp(-seconds * 1.8);
-            if (note.equals("ride") || instrument.equals("ride_cymbal")) return Math.exp(-seconds * 4.0);
+            if (note.equals("crash") || note.equals("splash") ||
+                instrument.equals("crash_cymbal") || instrument.equals("gong") ||
+                instrument.equals("tam_tam") || instrument.equals("waterphone"))
+                return Math.exp(-seconds * 1.8);
+            if (note.equals("ride") || instrument.equals("ride_cymbal"))
+                return Math.exp(-seconds * 4.0);
             if (note.equals("hat") || note.equals("hi-hat") || note.equals("hihat") ||
-                instrument.equals("shaker") || instrument.equals("maracas")) return Math.exp(-seconds * 12);
+                instrument.equals("shaker") || instrument.equals("maracas") ||
+                instrument.equals("cabasa") || instrument.equals("caxixi") ||
+                instrument.equals("rainstick") || instrument.equals("sleigh_bells"))
+                return Math.exp(-seconds * 12);
+            if (note.equals("snare") || note.equals("clap") || instrument.equals("snare_drum"))
+                return Math.exp(-seconds * 8.0);
             return Math.exp(-seconds * 5.0);
         }
 
