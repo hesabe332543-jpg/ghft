@@ -27,6 +27,9 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -239,6 +242,7 @@ public final class MainActivity extends Activity {
         row2.addView(space(7));
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
+        add(actionButton("تجربة الإيقاع الحديث · الميزات الجديدة", GOLD, v -> loadModernDemo()), 0, 8);
         add(actionButton("حفظ WAV في تطبيقات الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
         add(actionButton("تحكم بالمسارات · Mute / Solo", PANEL_2, v -> showTrackControls()), 0, 8);
         status = text("قاموس " + InstrumentCatalog.size() +
@@ -247,6 +251,24 @@ public final class MainActivity extends Activity {
         add(actionButton("عرض قاموس الآلات الموسيقية", PANEL_2, v -> showInstrumentCatalog()), 0, 8);
     }
 
+
+
+    private void loadModernDemo() {
+        if (editor == null) return;
+        try (InputStream input = getAssets().open("modern-groove.json");
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            String raw = output.toString("UTF-8");
+            editor.setText(raw);
+            prefs.edit().putString("last_score", raw).apply();
+            if (status != null) status.setText("تم تحميل مثال الإيقاع الحديث. افحصه ثم شغّله.");
+            toast("تم إدراج مثال Velocity وSidechain وGlide والمقاطع المتكررة");
+        } catch (Exception e) {
+            toast("تعذر تحميل المثال المضمّن: " + e.getMessage());
+        }
+    }
 
     private void showTrackControls() {
         if (editor == null) return;
