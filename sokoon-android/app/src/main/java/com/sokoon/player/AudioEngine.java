@@ -81,7 +81,7 @@ public final class AudioEngine {
             try { old.pause(); } catch (Exception ignored) {}
             try { old.flush(); } catch (Exception ignored) {}
             try { old.stop(); } catch (Exception ignored) {}
-            try { old.release(); } catch (Exception ignored) {}
+            // The render thread releases the track after its blocking write returns.
         }
         Thread oldWorker = worker;
         worker = null;
