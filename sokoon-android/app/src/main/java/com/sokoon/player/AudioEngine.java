@@ -222,19 +222,26 @@ public final class AudioEngine {
                 }
 
                 // Linked stereo soft-knee limiter: fast gain reduction, slow recovery.
-                double peak = Math.max(Math.abs(left), Math.abs(right));
-                double targetGain = peak > 0.88 ? 0.88 / peak : 1.0;
+                double outputPeak = Math.max(Math.abs(left), Math.abs(right)) *
+                    Math.max(0.0, volume) * 1.22;
+                double targetGain = outputPeak > 0.88 ? 0.88 / outputPeak : 1.0;
                 double coefficient = targetGain < limiterGain ? 0.24 : 0.0018;
                 limiterGain += (targetGain - limiterGain) * coefficient;
 
                 double gain = Math.max(0.0, volume) * 1.22 * limiterGain;
-                left = Math.tanh(left * gain);
-                right = Math.tanh(right * gain);
+                left = softClip(left * gain);
+                right = softClip(right * gain);
                 output[i * 2] = (short)(Math.max(-1.0, Math.min(1.0, left)) * 32767.0);
                 output[i * 2 + 1] = (short)(Math.max(-1.0, Math.min(1.0, right)) * 32767.0);
                 framePosition++;
             }
             return frames;
+        }
+
+        private static double softClip(double value) {
+            // Fast rational approximation of tanh, suitable for every audio sample.
+            double square = value * value;
+            return value * (27.0 + square) / (27.0 + 9.0 * square);
         }
 
         private void startVoice(ScoreParser.Event event) {
