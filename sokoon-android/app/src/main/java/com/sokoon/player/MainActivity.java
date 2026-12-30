@@ -135,6 +135,8 @@ public final class MainActivity extends Activity {
 
     private void showTab(int tab) {
         selectedTab = tab;
+        status = null;
+        currentTitle = null;
         content.removeAllViews();
         if (tab == 0) showPlayer();
         else if (tab == 1) showEditor();
@@ -371,8 +373,11 @@ public final class MainActivity extends Activity {
         Intent intent = new Intent(this, SokoonPlaybackService.class).setAction(action);
         if (value != null) intent.putExtra(SokoonPlaybackService.EXTRA_VOLUME, value);
         try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
-            else startService(intent);
+            if (SokoonPlaybackService.ACTION_STOP.equals(action)) {
+                stopService(new Intent(this, SokoonPlaybackService.class));
+            } else {
+                startService(intent);
+            }
         } catch (Exception e) { toast("افتح مقطوعة أولًا لبدء المشغّل."); }
     }
 
