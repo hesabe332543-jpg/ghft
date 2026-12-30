@@ -1,6 +1,9 @@
 package com.sokoon.player;
 
-import java.util.ArrayList;\nimport java.util.Collections;\nimport java.util.List;\nimport java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -59,7 +62,7 @@ public final class InstrumentCatalog {
         add(4, "bell", "celesta", "glockenspiel", "vibraphone", "xylophone",
             "marimba", "tubular_bells", "church_bells", "crotales", "music_box",
             "kalimba", "mbira", "thumb_piano", "handpan", "hang_drum", "steelpan",
-            "steel_drum", "tongue_drum", "metallophone", "sant ur".replace(" ", ""),
+            "steel_drum", "tongue_drum", "metallophone", "santur",
             "yangqin", "hammered_dulcimer", "dulcimer_mallet", "gamelan_bell",
             "bonang", "gender", "saron", "gambang", "agung_bell");
 
