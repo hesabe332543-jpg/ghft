@@ -184,10 +184,25 @@ public final class AudioEngine {
         private long voiceSerial = 0;
         private int stolenVoiceCount = 0;
         private double limiterGain = 1.0;
+        private double duckGain = 1.0;
+        private final double duckReleaseCoefficient;
+        private final float[] fxLeft;
+        private final float[] fxRight;
+        private final int fxDelayLeft;
+        private final int fxDelayRight;
+        private int fxCursor = 0;
 
         Mixer(ScoreParser.Score score, int sampleRate) {
             this.score = score;
             this.sampleRate = sampleRate;
+            this.duckReleaseCoefficient = score.sidechainEnabled
+                ? 1.0 - Math.exp(-1.0 / (Math.max(1, score.sidechainReleaseMs) * sampleRate / 1000.0))
+                : 1.0;
+            int fxSize = Math.max(256, (int)(sampleRate * 0.22));
+            this.fxLeft = new float[fxSize];
+            this.fxRight = new float[fxSize];
+            this.fxDelayLeft = Math.max(1, (int)(sampleRate * 0.091));
+            this.fxDelayRight = Math.max(1, (int)(sampleRate * 0.137));
             DrumSampleBank.preload(score.events, sampleRate);
             this.eventStartFrames = new long[score.events.size()];
             for (int i = 0; i < score.events.size(); i++) {
@@ -230,11 +245,40 @@ public final class AudioEngine {
                 while (outFrame < segmentEnd) {
                     double left = 0.0;
                     double right = 0.0;
+                    double sendLeft = 0.0;
+                    double sendRight = 0.0;
                     for (Voice voice : voices) {
                         if (!voice.active) continue;
                         float sample = voice.nextSample(sampleRate);
-                        left += sample * (voice.pan > 0 ? 1.0 - voice.pan : 1.0);
-                        right += sample * (voice.pan < 0 ? 1.0 + voice.pan : 1.0);
+                        double voiceGain = (score.sidechainEnabled && voice.isBass) ? duckGain : 1.0;
+                        double leftPan = voice.pan > 0 ? 1.0 - voice.pan : 1.0;
+                        double rightPan = voice.pan < 0 ? 1.0 + voice.pan : 1.0;
+                        left += sample * leftPan * voiceGain;
+                        right += sample * rightPan * voiceGain;
+
+                        double send = voice.reverbSend * 0.55 + voice.delaySend;
+                        if (send > 0.0) {
+                            sendLeft += sample * leftPan * send * voiceGain;
+                            sendRight += sample * rightPan * send * voiceGain;
+                        }
+                    }
+
+                    int readLeft = fxCursor - fxDelayLeft;
+                    int readRight = fxCursor - fxDelayRight;
+                    if (readLeft < 0) readLeft += fxLeft.length;
+                    if (readRight < 0) readRight += fxRight.length;
+                    double echoLeft = fxLeft[readLeft];
+                    double echoRight = fxRight[readRight];
+                    left += echoLeft * 0.20;
+                    right += echoRight * 0.20;
+                    fxLeft[fxCursor] = (float)(sendLeft + echoRight * 0.16);
+                    fxRight[fxCursor] = (float)(sendRight + echoLeft * 0.16);
+                    fxCursor++;
+                    if (fxCursor >= fxLeft.length) fxCursor = 0;
+
+                    if (score.sidechainEnabled && duckGain < 0.99999) {
+                        duckGain += (1.0 - duckGain) * duckReleaseCoefficient;
+                        if (duckGain > 0.99999) duckGain = 1.0;
                     }
 
                     double outputPeak = Math.max(Math.abs(left), Math.abs(right)) *
@@ -263,6 +307,9 @@ public final class AudioEngine {
         }
 
         private void startVoice(ScoreParser.Event event) {
+            if (event.muted) return;
+            if (score.sidechainEnabled && event.kick)
+                duckGain = Math.min(duckGain, score.sidechainBassGain);
             Voice selected = null;
             for (Voice voice : voices) {
                 if (!voice.active) { selected = voice; break; }
@@ -293,6 +340,17 @@ public final class AudioEngine {
         long age;
         long serial;
         int family;
+        boolean isBass;
+        float reverbSend;
+        float delaySend;
+        double glideFromHz;
+        long glideFrames;
+        int filterMode;
+        double filterStartAlpha;
+        double filterEndAlpha;
+        double filterStartSeconds;
+        double filterEndSeconds;
+        double filterState;
         double phase;
         double phase2;
         double lfoPhase;
@@ -307,6 +365,18 @@ public final class AudioEngine {
             this.eventVolume = event.volume;
             this.serial = serial;
             this.family = InstrumentCatalog.family(event.instrument);
+            this.isBass = event.bass;
+            this.reverbSend = (event.kick || event.bass) ? 0f : event.reverbSend;
+            this.delaySend = (event.kick || event.bass) ? 0f : event.delaySend;
+            this.glideFromHz = event.glideFromHz;
+            this.glideFrames = event.glideFromHz > 0.0 && event.glideMs > 0f
+                ? Math.max(1L, (long)(event.glideMs * sampleRate / 1000.0)) : 0L;
+            this.filterMode = event.filterMode;
+            this.filterStartAlpha = 1.0 - Math.exp(-2.0 * Math.PI * event.filterFromHz / sampleRate);
+            this.filterEndAlpha = 1.0 - Math.exp(-2.0 * Math.PI * event.filterToHz / sampleRate);
+            this.filterStartSeconds = event.filterStartSeconds;
+            this.filterEndSeconds = event.filterEndSeconds;
+            this.filterState = 0.0;
             this.age = 0L;
             this.phase = 0.0;
             this.phase2 = 0.0;
@@ -330,6 +400,7 @@ public final class AudioEngine {
 
             if (family >= 20) {
                 float value = (oneShot != null && age < oneShot.length) ? oneShot[(int)age] : 0f;
+                value = applyFilter(value, sampleRate);
                 double remaining = (totalFrames - age) / (double)sampleRate;
                 double release = Math.min(1.0, remaining / .009);
                 age++;
@@ -360,6 +431,10 @@ public final class AudioEngine {
             envelope *= Math.min(1.0, remaining / .035);
 
             double hz = baseHz;
+            if (glideFrames > 0 && age < glideFrames) {
+                double glideProgress = age / (double)glideFrames;
+                hz = glideFromHz + (baseHz - glideFromHz) * glideProgress;
+            }
             if (family == 2 || family == 5 || family == 9 || family == 12) {
                 lfoPhase += 2.0 * Math.PI * 5.0 / sampleRate;
                 if (lfoPhase >= 2.0 * Math.PI) lfoPhase -= 2.0 * Math.PI;
@@ -390,9 +465,22 @@ public final class AudioEngine {
                 default: value = fundamental; break;
             }
 
+            value = applyFilter((float)value, sampleRate);
             age++;
             if (age >= totalFrames) active = false;
             return (float)(value * envelope * event.volume * .42);
+        }
+
+        private float applyFilter(float input, int sampleRate) {
+            if (filterMode == 0) return input;
+            double time = event.startSeconds + age / (double)sampleRate;
+            double progress = filterEndSeconds > filterStartSeconds
+                ? Math.max(0.0, Math.min(1.0,
+                    (time - filterStartSeconds) / (filterEndSeconds - filterStartSeconds)))
+                : 1.0;
+            double alpha = filterStartAlpha + (filterEndAlpha - filterStartAlpha) * progress;
+            filterState += alpha * (input - filterState);
+            return filterMode == 1 ? (float)filterState : (float)(input - filterState);
         }
 
         private static double saw(double phase) { return WaveTables.saw(phase); }
