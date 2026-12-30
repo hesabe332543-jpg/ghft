@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private TextView currentTitle;
     private SharedPreferences prefs;
     private final ExecutorService parserExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService exportExecutor = Executors.newSingleThreadExecutor();
     private int selectedTab = 0;
     private String currentScoreTitle = "لم تُحمّل مقطوعة بعد";
     private String pendingExportName = "مقطوعة سكون";
@@ -413,7 +414,7 @@ public final class MainActivity extends Activity {
         if (editor == null) return;
         final String raw = editor.getText().toString();
         if (status != null) status.setText("جارٍ تجهيز التحويل...");
-        parserExecutor.execute(() -> {
+        exportExecutor.execute(() -> {
             try {
                 ScoreParser.Score score = ScoreParser.parse(raw);
                 String result = WavExporter.exportToMusic(getApplicationContext(), score, fileName,
@@ -563,6 +564,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         parserExecutor.shutdownNow();
+        exportExecutor.shutdownNow();
         super.onDestroy();
     }
 }
