@@ -4,21 +4,27 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Sample-clock based polyphonic synthesizer.
+ *
+ * All score tracks are flattened and sorted by ScoreParser. Each event is
+ * converted to an output-frame position once, then mixed at that exact frame.
+ * A fixed voice pool avoids creating thousands of short-lived objects while
+ * playback is running.
+ */
 public final class AudioEngine {
     public interface Listener { void onFinished(); }
 
     static final int SAMPLE_RATE = 44100;
-    private static final int BLOCK_FRAMES = 512;
+    static final int RENDER_BLOCK_FRAMES = 512;
+    static final int MAX_POLYPHONY = 64;
+
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile boolean paused = false;
     private volatile float masterVolume = 0.78f;
     private volatile long renderedFrames = 0;
-    private volatile ScoreParser.Score score;
     private AudioTrack track;
     private Thread worker;
     private Listener listener;
@@ -26,18 +32,19 @@ public final class AudioEngine {
     public synchronized void setListener(Listener listener) { this.listener = listener; }
     public void setVolume(float value) { masterVolume = Math.max(0f, Math.min(1f, value)); }
     public float getVolume() { return masterVolume; }
-    public long getPositionMillis() { return renderedFrames * 1000L / sampleRate; }
+    public long getPositionMillis() { return renderedFrames * 1000L / SAMPLE_RATE; }
     public boolean isPlaying() { return running.get() && !paused; }
 
-    public synchronized void play(ScoreParser.Score newScore) {
+    public synchronized void play(ScoreParser.Score score) {
         stop();
-        score = newScore;
         renderedFrames = 0;
         paused = false;
-        running.set(true);
+
         int minBytes = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        int bufferBytes = Math.max(minBytes, BLOCK_FRAMES * 4 * 4);
+        if (minBytes <= 0) minBytes = RENDER_BLOCK_FRAMES * 4 * 4;
+        int bufferBytes = Math.max(minBytes, RENDER_BLOCK_FRAMES * 4 * 4);
+
         AudioAttributes attributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -47,15 +54,17 @@ public final class AudioEngine {
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
             .build();
-        track = new AudioTrack(attributes, format, bufferBytes,
+
+        AudioTrack created = new AudioTrack(attributes, format, bufferBytes,
             AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE);
-        if (track.getState() != AudioTrack.STATE_INITIALIZED) {
-            running.set(false);
-            track.release();
-            track = null;
+        if (created.getState() != AudioTrack.STATE_INITIALIZED) {
+            created.release();
             throw new IllegalStateException("تعذر تهيئة محرك الصوت في الهاتف.");
         }
-        worker = new Thread(this::renderLoop, "Sokoon-Audio");
+
+        track = created;
+        running.set(true);
+        worker = new Thread(() -> renderLoop(score, created), "Sokoon-Audio");
         worker.setPriority(Thread.MAX_PRIORITY);
         worker.start();
     }
@@ -75,174 +84,279 @@ public final class AudioEngine {
     public synchronized void stop() {
         running.set(false);
         paused = false;
-        AudioTrack old = track;
-        track = null;
-        if (old != null) {
-            try { old.pause(); } catch (Exception ignored) {}
-            try { old.flush(); } catch (Exception ignored) {}
-            try { old.stop(); } catch (Exception ignored) {}
-            // The render thread releases the track after its blocking write returns.
+        AudioTrack current = track;
+        if (current != null) {
+            // pause interrupts a blocking write; the render thread owns final release.
+            try { current.pause(); } catch (Exception ignored) {}
         }
         Thread oldWorker = worker;
         worker = null;
         if (oldWorker != null && oldWorker != Thread.currentThread()) {
-            try { oldWorker.join(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { oldWorker.join(900); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+        if (oldWorker == null && current != null) {
+            try { current.release(); } catch (Exception ignored) {}
+            if (track == current) track = null;
         }
     }
 
-    private void renderLoop() {
-        short[] pcm = new short[BLOCK_FRAMES * 2];
-        List<Voice> voices = new ArrayList<>();
-        List<ScoreParser.Event> events = score.events;
-        int cursor = 0;
-        long frame = 0;
-        AudioTrack local = track;
+    private void renderLoop(ScoreParser.Score score, AudioTrack local) {
+        Mixer mixer = new Mixer(score, SAMPLE_RATE);
+        short[] pcm = new short[RENDER_BLOCK_FRAMES * 2];
+        boolean completedNaturally = false;
         try {
             local.play();
             while (running.get()) {
                 if (paused) {
-                    try { Thread.sleep(12); } catch (InterruptedException ignored) {}
+                    sleepBriefly();
                     continue;
                 }
-                int out = 0;
-                for (int i = 0; i < BLOCK_FRAMES; i++, frame++) {
-                    double left = 0.0, right = 0.0;
-                    while (cursor < events.size() &&
-                        (long)(events.get(cursor).startSeconds * SAMPLE_RATE) <= frame) {
-                        ScoreParser.Event event = events.get(cursor++);
-                        if (voices.size() < 48) voices.add(new Voice(event, SAMPLE_RATE));
-                    }
-                    Iterator<Voice> iterator = voices.iterator();
-                    while (iterator.hasNext()) {
-                        Voice voice = iterator.next();
-                        if (voice.finished()) { iterator.remove(); continue; }
-                        float sample = voice.next();
-                        float pan = voice.pan;
-                        left += sample * (pan > 0 ? 1f - pan : 1f);
-                        right += sample * (pan < 0 ? 1f + pan : 1f);
-                    }
-                    double volume = masterVolume;
-                    left = Math.tanh(left * volume * 1.7);
-                    right = Math.tanh(right * volume * 1.7);
-                    pcm[out++] = (short)(left * 32767.0);
-                    pcm[out++] = (short)(right * 32767.0);
-                }
+
+                int frames = mixer.render(pcm, RENDER_BLOCK_FRAMES, masterVolume);
+                if (frames <= 0) break;
+
+                // Keep a partially written block until it has been fully queued.
+                // AudioTrack may return a short write when pause() interrupts WRITE_BLOCKING.
+                int totalSamples = frames * 2;
                 int offset = 0;
-                while (offset < pcm.length && running.get() && !paused) {
-                    int written = local.write(pcm, offset, pcm.length - offset, AudioTrack.WRITE_BLOCKING);
-                    if (written < 0) throw new IllegalStateException("خطأ في إخراج الصوت: " + written);
-                    if (written == 0) break;
-                    offset += written;
+                while (offset < totalSamples && running.get()) {
+                    if (paused) {
+                        sleepBriefly();
+                        continue;
+                    }
+                    int written = local.write(pcm, offset, totalSamples - offset, AudioTrack.WRITE_BLOCKING);
+                    if (written < 0) {
+                        if (written == AudioTrack.ERROR_DEAD_OBJECT)
+                            throw new IllegalStateException("انقطع مسار الصوت في Android.");
+                        throw new IllegalStateException("تعذرت كتابة الصوت: " + written);
+                    }
+                    if (written == 0) {
+                        sleepBriefly();
+                    } else {
+                        offset += written;
+                    }
                 }
-                renderedFrames = frame;
-                if (cursor >= events.size() && voices.isEmpty()) break;
+
+                if (!running.get()) break;
+                renderedFrames = mixer.getFramePosition();
+                if (mixer.isFinished()) {
+                    completedNaturally = true;
+                    break;
+                }
             }
         } catch (Exception ignored) {
-            // The service reports playback completion; device audio failures must not crash the app.
+            // Playback errors are contained; the UI/service remains alive.
         } finally {
             running.set(false);
+            paused = false;
             try { local.pause(); } catch (Exception ignored) {}
             try { local.flush(); } catch (Exception ignored) {}
             try { local.stop(); } catch (Exception ignored) {}
             try { local.release(); } catch (Exception ignored) {}
-            synchronized (this) { if (track == local) track = null; }
+            synchronized (this) {
+                if (track == local) track = null;
+                if (worker == Thread.currentThread()) worker = null;
+            }
             Listener callback = listener;
-            if (callback != null) callback.onFinished();
+            if (completedNaturally && callback != null) callback.onFinished();
         }
     }
 
-    static final class Voice {
-        final ScoreParser.Event event;
-        final float pan;
-        final long totalFrames;
-        final int instrumentCode;
-        double phase = 0;
-        double phase2 = 0;
-        long age = 0;
-        long randomState;
-        final double baseHz;
-        final int sampleRate;
+    private static void sleepBriefly() {
+        try { Thread.sleep(4); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
 
-        Voice(ScoreParser.Event event, int sampleRate) {
-            this.event = event;
-            this.pan = event.pan;
-            this.totalFrames = Math.max(1L, (long)(event.durationSeconds * sampleRate));
-            this.baseHz = event.frequency;
+    /**
+     * Shared offline/real-time mixer. The event queue is flattened, sorted and
+     * frame-quantized once. Events with identical startFrame are all activated
+     * before that output frame is mixed, so they begin sample-synchronously.
+     */
+    static final class Mixer {
+        private final ScoreParser.Score score;
+        private final int sampleRate;
+        private final long[] eventStartFrames;
+        private final Voice[] voices = new Voice[MAX_POLYPHONY];
+        private int eventCursor = 0;
+        private long framePosition = 0;
+        private long voiceSerial = 0;
+        private int stolenVoiceCount = 0;
+        private double limiterGain = 1.0;
+
+        Mixer(ScoreParser.Score score, int sampleRate) {
+            this.score = score;
             this.sampleRate = sampleRate;
-            this.instrumentCode = code(event.instrument);
-            this.randomState = (long)(event.frequency * 997.0) + 0x1234abcdL;
+            this.eventStartFrames = new long[score.events.size()];
+            for (int i = 0; i < score.events.size(); i++) {
+                eventStartFrames[i] = Math.max(0L,
+                    Math.round(score.events.get(i).startSeconds * sampleRate));
+            }
+            for (int i = 0; i < voices.length; i++) voices[i] = new Voice();
         }
 
-        boolean finished() { return age >= totalFrames; }
+        long getFramePosition() { return framePosition; }
+        int getStolenVoiceCount() { return stolenVoiceCount; }
 
-        float next() {
-            double t = age / (double)totalFrames;
+        boolean isFinished() {
+            if (eventCursor < score.events.size()) return false;
+            for (Voice voice : voices) if (voice.active) return false;
+            return true;
+        }
+
+        int render(short[] output, int requestedFrames, float volume) {
+            int frames = Math.max(0, Math.min(requestedFrames, output.length / 2));
+            for (int i = 0; i < frames; i++) {
+                // Activate every event due on this exact sample frame.
+                while (eventCursor < score.events.size() &&
+                       eventStartFrames[eventCursor] <= framePosition) {
+                    startVoice(score.events.get(eventCursor));
+                    eventCursor++;
+                }
+
+                double left = 0.0;
+                double right = 0.0;
+                for (Voice voice : voices) {
+                    if (!voice.active) continue;
+                    float sample = voice.nextSample(sampleRate);
+                    left += sample * (voice.pan > 0 ? 1.0 - voice.pan : 1.0);
+                    right += sample * (voice.pan < 0 ? 1.0 + voice.pan : 1.0);
+                }
+
+                // Linked stereo soft-knee limiter: fast gain reduction, slow recovery.
+                double peak = Math.max(Math.abs(left), Math.abs(right));
+                double targetGain = peak > 0.88 ? 0.88 / peak : 1.0;
+                double coefficient = targetGain < limiterGain ? 0.24 : 0.0018;
+                limiterGain += (targetGain - limiterGain) * coefficient;
+
+                double gain = Math.max(0.0, volume) * 1.22 * limiterGain;
+                left = Math.tanh(left * gain);
+                right = Math.tanh(right * gain);
+                output[i * 2] = (short)(Math.max(-1.0, Math.min(1.0, left)) * 32767.0);
+                output[i * 2 + 1] = (short)(Math.max(-1.0, Math.min(1.0, right)) * 32767.0);
+                framePosition++;
+            }
+            return frames;
+        }
+
+        private void startVoice(ScoreParser.Event event) {
+            Voice selected = null;
+            for (Voice voice : voices) {
+                if (!voice.active) { selected = voice; break; }
+            }
+            if (selected == null) {
+                // Steal the quietest voice; for ties, replace the oldest one.
+                selected = voices[0];
+                for (int i = 1; i < voices.length; i++) {
+                    Voice candidate = voices[i];
+                    if (candidate.eventVolume < selected.eventVolume ||
+                        (candidate.eventVolume == selected.eventVolume && candidate.serial < selected.serial)) {
+                        selected = candidate;
+                    }
+                }
+                stolenVoiceCount++;
+            }
+            selected.start(event, sampleRate, ++voiceSerial);
+        }
+    }
+
+    /** Reusable voice slot; triggering a new note resets it instead of allocating. */
+    static final class Voice {
+        ScoreParser.Event event;
+        boolean active = false;
+        float pan;
+        float eventVolume;
+        long totalFrames;
+        long age;
+        long serial;
+        int family;
+        double phase;
+        double phase2;
+        long randomState;
+        double baseHz;
+
+        void start(ScoreParser.Event event, int sampleRate, long serial) {
+            this.event = event;
+            this.active = true;
+            this.pan = event.pan;
+            this.eventVolume = event.volume;
+            this.totalFrames = Math.max(1L, (long)(event.durationSeconds * sampleRate));
+            this.age = 0L;
+            this.serial = serial;
+            this.family = InstrumentCatalog.family(event.instrument);
+            this.phase = 0.0;
+            this.phase2 = 0.0;
+            this.baseHz = event.frequency;
+            this.randomState = ((long)(event.frequency * 997.0) ^ serial) + 0x1234abcdL;
+        }
+
+        boolean finished() { return !active; }
+
+        float nextSample(int sampleRate) {
+            if (!active) return 0f;
             double seconds = age / (double)sampleRate;
-            double env;
-            if (instrumentCode >= 20) {
-                env = percussionEnvelope(event.instrument, event.note, seconds);
-            } else if (instrumentCode == 1 || instrumentCode == 11) {
-                env = Math.exp(-seconds * (instrumentCode == 1 ? 3.4 : 2.1));
-            } else if (instrumentCode == 2 || instrumentCode == 7 || instrumentCode == 12 || instrumentCode == 15) {
-                double attack = Math.min(1.0, seconds / Math.min(.7, Math.max(.035, event.durationSeconds * .22)));
-                env = attack * (0.82 - 0.28 * t);
-            } else if (instrumentCode == 3) {
-                env = Math.min(1.0, seconds / .055) * (0.9 - .12 * t);
-            } else if (instrumentCode == 4 || instrumentCode == 8) {
-                double decay = instrumentCode == 4 ? 2.8 : 3.8;
-                env = Math.min(1.0, seconds / .006) * Math.exp(-seconds * decay);
-            } else if (instrumentCode == 6) {
-                env = Math.min(1.0, seconds / .012) * (0.92 - .18 * t);
+            double progress = age / (double)totalFrames;
+            double envelope;
+
+            if (family >= 20) {
+                envelope = percussionEnvelope(event.instrument, event.note, seconds);
+            } else if (family == 1 || family == 11) {
+                envelope = Math.exp(-seconds * (family == 1 ? 3.4 : 2.1));
+            } else if (family == 2 || family == 7 || family == 12 || family == 15) {
+                double attack = Math.min(1.0, seconds /
+                    Math.min(.7, Math.max(.035, event.durationSeconds * .22)));
+                envelope = attack * (0.82 - 0.28 * progress);
+            } else if (family == 3) {
+                envelope = Math.min(1.0, seconds / .055) * (0.9 - .12 * progress);
+            } else if (family == 4 || family == 8) {
+                envelope = Math.min(1.0, seconds / .006) * Math.exp(-seconds * (family == 4 ? 2.8 : 3.8));
+            } else if (family == 6) {
+                envelope = Math.min(1.0, seconds / .012) * (0.92 - .18 * progress);
             } else {
-                env = Math.min(1.0, seconds / .035) * (0.95 - .2 * t);
+                envelope = Math.min(1.0, seconds / .035) * (0.95 - .2 * progress);
             }
 
+            // Short release ramp prevents clicks when a note ends.
+            double remaining = (totalFrames - age) / (double)sampleRate;
+            double release = Math.min(1.0, remaining / .035);
+            envelope *= release;
+
             double value;
-            if (instrumentCode >= 20) {
-                value = percussion(seconds, t);
+            if (family >= 20) {
+                value = percussion(seconds);
             } else {
                 double hz = baseHz;
-                if (instrumentCode == 2 || instrumentCode == 5 || instrumentCode == 9 || instrumentCode == 12)
-                    hz *= 1.0 + 0.0035 * Math.sin(2 * Math.PI * 5.0 * seconds);
-                phase += 2 * Math.PI * hz / sampleRate;
-                phase2 += 2 * Math.PI * hz * 2.01 / sampleRate;
+                if (family == 2 || family == 5 || family == 9 || family == 12)
+                    hz *= 1.0 + 0.0035 * Math.sin(2.0 * Math.PI * 5.0 * seconds);
+
+                phase += 2.0 * Math.PI * hz / sampleRate;
+                phase2 += 2.0 * Math.PI * hz * 2.01 / sampleRate;
                 double fundamental = Math.sin(phase);
                 double harmonic = Math.sin(phase2);
-                switch (instrumentCode) {
-                    case 1: // acoustic piano-like struck string
-                        value = fundamental * .78 + harmonic * .16 + Math.sin(phase * 3.01) * .06; break;
-                    case 2: // bowed strings
-                        value = saw(phase) * .48 + fundamental * .35 + harmonic * .17; break;
-                    case 3: // airy flutes and whistles
-                        value = fundamental * .88 + Math.sin(phase * 3.0) * .09 + Math.sin(phase * 4.0) * .03; break;
-                    case 4: // bells, mallets and tuned metal/wood
-                        value = fundamental * .58 + Math.sin(phase * 2.76) * .27 + Math.sin(phase * 4.1) * .15; break;
-                    case 5: // reeds and double-reed winds
-                        value = saw(phase) * .26 + fundamental * .57 + Math.sin(phase * 3.0) * .17; break;
-                    case 6: // bass family
-                        value = triangle(phase) * .72 + fundamental * .28; break;
-                    case 7: // organs, pads and sustained textures
-                        value = saw(phase) * .34 + fundamental * .48 + harmonic * .18; break;
-                    case 8: // plucked strings: guitar, oud, koto, lute, etc.
-                        value = fundamental * .68 + Math.sin(phase * 2.99) * .23 + Math.sin(phase * 5.01) * .09; break;
-                    case 9: // brass
-                        value = saw(phase) * .55 + triangle(phase) * .3 + fundamental * .15; break;
-                    case 10: // electronic synthesizers
-                        value = saw(phase) * .42 + fundamental * .58; break;
-                    case 11: // electric keyboard / tine-like
-                        value = fundamental * .65 + Math.sin(phase * 3.93) * .24 + Math.sin(phase * 6.1) * .11; break;
-                    case 12: // free-reed instruments
-                        value = saw(phase) * .45 + Math.sin(phase * 1.99) * .4 + Math.sin(phase * 3.01) * .15; break;
-                    case 15: // choir / voice-like formants
-                        value = fundamental * .48 + Math.sin(phase * 2.0) * .27 + Math.sin(phase * 3.0) * .17 + Math.sin(phase * 5.0) * .08; break;
+                switch (family) {
+                    case 1: value = fundamental * .78 + harmonic * .16 + Math.sin(phase * 3.01) * .06; break;
+                    case 2: value = saw(phase) * .48 + fundamental * .35 + harmonic * .17; break;
+                    case 3: value = fundamental * .88 + Math.sin(phase * 3.0) * .09 + Math.sin(phase * 4.0) * .03; break;
+                    case 4: value = fundamental * .58 + Math.sin(phase * 2.76) * .27 + Math.sin(phase * 4.1) * .15; break;
+                    case 5: value = saw(phase) * .26 + fundamental * .57 + Math.sin(phase * 3.0) * .17; break;
+                    case 6: value = triangle(phase) * .72 + fundamental * .28; break;
+                    case 7: value = saw(phase) * .34 + fundamental * .48 + harmonic * .18; break;
+                    case 8: value = fundamental * .68 + Math.sin(phase * 2.99) * .23 + Math.sin(phase * 5.01) * .09; break;
+                    case 9: value = saw(phase) * .55 + triangle(phase) * .3 + fundamental * .15; break;
+                    case 10: value = saw(phase) * .42 + fundamental * .58; break;
+                    case 11: value = fundamental * .65 + Math.sin(phase * 3.93) * .24 + Math.sin(phase * 6.1) * .11; break;
+                    case 12: value = saw(phase) * .45 + Math.sin(phase * 1.99) * .4 + Math.sin(phase * 3.01) * .15; break;
+                    case 15: value = fundamental * .48 + Math.sin(phase * 2.0) * .27 + Math.sin(phase * 3.0) * .17 + Math.sin(phase * 5.0) * .08; break;
                     default: value = fundamental; break;
                 }
             }
+
             age++;
-            return (float)(value * env * event.volume * .42);
+            if (age >= totalFrames) active = false;
+            return (float)(value * envelope * event.volume * .42);
         }
 
-        private double percussion(double seconds, double progress) {
+        private double percussion(double seconds) {
             String n = event.note.toLowerCase(java.util.Locale.ROOT);
             String instrument = event.instrument.toLowerCase(java.util.Locale.ROOT);
 
@@ -265,7 +379,7 @@ public final class AudioEngine {
                     instrument.equals("crash_cymbal") || instrument.equals("gong") ||
                     instrument.equals("tam_tam")) ? 2.0 :
                     (n.equals("ride") || instrument.equals("ride_cymbal")) ? 4.5 : 13.0;
-                double metallic = Math.sin(phase += 2 * Math.PI * 317 / sampleRate) * .22;
+                double metallic = Math.sin(phase += 2.0 * Math.PI * 317 / sampleRate) * .22;
                 return (noise * .72 + metallic) * Math.exp(-seconds * decay);
             }
 
@@ -280,7 +394,7 @@ public final class AudioEngine {
                 instrument.equals("slapstick");
             if (snareHit || snareInstrument) {
                 double noise = randomSigned();
-                phase += 2 * Math.PI * (instrument.equals("triangle") ? 620 : 185) / sampleRate;
+                phase += 2.0 * Math.PI * 185 / sampleRate;
                 return (noise * .72 + Math.sin(phase) * .28) * Math.exp(-seconds * 9.5);
             }
 
@@ -290,9 +404,8 @@ public final class AudioEngine {
                 instrument.equals("bass_drum") || instrument.equals("gran_cassa") ||
                 instrument.equals("surdo");
             if (kickHit || kickInstrument) {
-                double start = instrument.equals("timpani") ? Math.max(55, baseHz) : 48;
-                double pitch = start + 105 * Math.exp(-seconds * 22);
-                phase += 2 * Math.PI * pitch / sampleRate;
+                double pitch = 48 + 105 * Math.exp(-seconds * 22);
+                phase += 2.0 * Math.PI * pitch / sampleRate;
                 return Math.sin(phase) * Math.exp(-seconds * 7.5);
             }
 
@@ -320,7 +433,7 @@ public final class AudioEngine {
             if (handDrumNote || handDrumInstrument) {
                 double pitch = (n.equals("dha") || n.equals("dum") || n.equals("ge") ||
                     n.equals("dhoom")) ? 95 : 155;
-                phase += 2 * Math.PI * (pitch + 45 * Math.exp(-seconds * 15)) / sampleRate;
+                phase += 2.0 * Math.PI * (pitch + 45 * Math.exp(-seconds * 15)) / sampleRate;
                 double body = Math.sin(phase) * Math.exp(-seconds * 5.2);
                 double slap = randomSigned() * Math.exp(-seconds * 16) * .38;
                 return body * .72 + slap;
@@ -329,7 +442,7 @@ public final class AudioEngine {
             if (instrument.equals("timpani") || instrument.equals("taiko") ||
                 instrument.equals("odaiko") || instrument.equals("nagara")) {
                 double pitch = Math.max(65, baseHz) + 50 * Math.exp(-seconds * 14);
-                phase += 2 * Math.PI * pitch / sampleRate;
+                phase += 2.0 * Math.PI * pitch / sampleRate;
                 return Math.sin(phase) * Math.exp(-seconds * 5.5);
             }
             return randomSigned() * Math.exp(-seconds * 10);
@@ -359,11 +472,12 @@ public final class AudioEngine {
             return ((randomState & 0x7fffffffL) / (double)0x3fffffffL) - 1.0;
         }
 
-        private static double saw(double p) { double x = (p / (2 * Math.PI)) % 1.0; return 2.0 * x - 1.0; }
-        private static double triangle(double p) { return 2.0 / Math.PI * Math.asin(Math.sin(p)); }
-
-        private static int code(String instrument) {
-            return InstrumentCatalog.family(instrument);
+        private static double saw(double phase) {
+            double x = (phase / (2.0 * Math.PI)) % 1.0;
+            return 2.0 * x - 1.0;
+        }
+        private static double triangle(double phase) {
+            return 2.0 / Math.PI * Math.asin(Math.sin(phase));
         }
     }
 }
