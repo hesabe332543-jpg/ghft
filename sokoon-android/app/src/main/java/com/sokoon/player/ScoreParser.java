@@ -6,10 +6,8 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public final class ScoreParser {
     private ScoreParser() {}
@@ -56,24 +54,6 @@ public final class ScoreParser {
         }
     }
 
-    private static final Map<String, String> ALIASES = new HashMap<>();
-    private static final String[] INSTRUMENTS = {
-        "piano","strings","violin","viola","cello","double_bass","flute","piccolo",
-        "bell","bass","pad","choir","guitar","electric_guitar","acoustic_guitar",
-        "brass","trumpet","trombone","saxophone","clarinet","oboe","organ","harp",
-        "marimba","synth","drums","percussion"
-    };
-    static {
-        ALIASES.put("string", "strings");
-        ALIASES.put("violin", "strings");
-        ALIASES.put("choir", "pad");
-        ALIASES.put("chorus", "pad");
-        ALIASES.put("synthpad", "pad");
-        ALIASES.put("electricguitar", "electric_guitar");
-        ALIASES.put("acousticguitar", "acoustic_guitar");
-        ALIASES.put("drum", "drums");
-    }
-
     public static Score parse(String raw) throws JSONException {
         if (raw == null || raw.trim().isEmpty()) throw new JSONException("الصق كود المقطوعة أولًا.");
         JSONObject root = new JSONObject(raw.trim());
@@ -93,9 +73,10 @@ public final class ScoreParser {
         for (int ti = 0; ti < tracks.length(); ti++) {
             JSONObject track = tracks.getJSONObject(ti);
             String requested = track.optString("instrument", "").toLowerCase(Locale.ROOT).trim();
-            String instrument = ALIASES.containsKey(requested) ? ALIASES.get(requested) : requested;
-            if (!isSupported(instrument))
-                throw new JSONException("الآلة غير مدعومة في المسار " + (ti + 1) + ": " + requested);
+            String instrument = InstrumentCatalog.canonical(requested);
+            if (instrument == null)
+                throw new JSONException("الآلة غير موجودة في قاموس سكون في المسار " + (ti + 1) + ": " + requested +
+                    ". راجع قائمة الآلات في README.");
             double trackVolume = track.optDouble("volume", 0.5);
             if (trackVolume < 0 || trackVolume > 1) throw new JSONException("قيمة volume يجب أن تكون بين 0 و1.");
             JSONArray notes = track.optJSONArray("notes");
@@ -104,8 +85,9 @@ public final class ScoreParser {
                 JSONObject note = notes.getJSONObject(ni);
                 String noteName = note.optString("note", "").trim();
                 if (noteName.isEmpty()) throw new JSONException("اسم النغمة مفقود.");
-                boolean percussion = instrument.equals("drums") || instrument.equals("percussion");
-                double frequency = percussion ? 110.0 : noteFrequency(noteName);
+                boolean percussion = InstrumentCatalog.isPercussion(instrument);
+                boolean pitchedPercussion = percussion && noteName.matches("(?i)^[A-G][#b]?-?\\d+$");
+                double frequency = percussion && !pitchedPercussion ? 110.0 : noteFrequency(noteName);
                 double beat = note.optDouble("beat", -1);
                 double length = note.optDouble("length", -1);
                 if (beat < 0 || length <= 0 || length > 256)
@@ -131,11 +113,6 @@ public final class ScoreParser {
         if (duration > 900) throw new JSONException("مدة المقطوعة تتجاوز 15 دقيقة.");
         events.sort(Comparator.comparingDouble(e -> e.startSeconds));
         return new Score(title, bpm, beatsPerBar, bars, duration, events, raw);
-    }
-
-    private static boolean isSupported(String name) {
-        for (String item : INSTRUMENTS) if (item.equals(name)) return true;
-        return false;
     }
 
     private static double noteFrequency(String name) throws JSONException {
