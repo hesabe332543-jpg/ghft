@@ -26,7 +26,7 @@ public final class AudioEngine {
     public synchronized void setListener(Listener listener) { this.listener = listener; }
     public void setVolume(float value) { masterVolume = Math.max(0f, Math.min(1f, value)); }
     public float getVolume() { return masterVolume; }
-    public long getPositionMillis() { return renderedFrames * 1000L / SAMPLE_RATE; }
+    public long getPositionMillis() { return renderedFrames * 1000L / sampleRate; }
     public boolean isPlaying() { return running.get() && !paused; }
 
     public synchronized void play(ScoreParser.Score newScore) {
@@ -161,12 +161,14 @@ public final class AudioEngine {
         long age = 0;
         long randomState;
         final double baseHz;
+        final int sampleRate;
 
         Voice(ScoreParser.Event event, int sampleRate) {
             this.event = event;
             this.pan = event.pan;
             this.totalFrames = Math.max(1L, (long)(event.durationSeconds * sampleRate));
             this.baseHz = event.frequency;
+            this.sampleRate = sampleRate;
             this.instrumentCode = code(event.instrument);
             this.randomState = (long)(event.frequency * 997.0) + 0x1234abcdL;
         }
@@ -175,7 +177,7 @@ public final class AudioEngine {
 
         float next() {
             double t = age / (double)totalFrames;
-            double seconds = age / (double)SAMPLE_RATE;
+            double seconds = age / (double)sampleRate;
             double env;
             if (instrumentCode >= 20) {
                 env = percussionEnvelope(event.instrument, event.note, seconds);
