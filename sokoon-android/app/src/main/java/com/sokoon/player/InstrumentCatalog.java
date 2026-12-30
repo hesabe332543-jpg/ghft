@@ -153,6 +153,50 @@ public final class InstrumentCatalog {
         alias("drumkit", "drum_kit");
         alias("tamtam", "tam_tam");
         alias("steel drum", "steel_drum");
+        // Arabic names accepted in score JSON as well.
+        alias("بيانو", "piano");
+        alias("بيانو كبير", "grand_piano");
+        alias("بيانو كهربائي", "electric_piano");
+        alias("عود", "oud");
+        alias("عود عربي", "oud");
+        alias("قانون", "qanun");
+        alias("ناي", "ney");
+        alias("كمان", "violin");
+        alias("فيولا", "viola");
+        alias("تشيلو", "cello");
+        alias("كونترباص", "double_bass");
+        alias("جيتار", "guitar");
+        alias("غيتار", "guitar");
+        alias("جيتار كهربائي", "electric_guitar");
+        alias("غيتار كهربائي", "electric_guitar");
+        alias("قيثارة", "harp");
+        alias("فلوت", "flute");
+        alias("مزمار", "mizmar");
+        alias("كلارينيت", "clarinet");
+        alias("ساكسفون", "saxophone");
+        alias("ساكسوفون", "saxophone");
+        alias("ترومبيت", "trumpet");
+        alias("ترومبون", "trombone");
+        alias("هورن فرنسي", "french_horn");
+        alias("بوق", "trumpet");
+        alias("أكورديون", "accordion");
+        alias("اورغ", "organ");
+        alias("أورغ", "organ");
+        alias("أرغن", "organ");
+        alias("جرس", "bell");
+        alias("أجراس", "bell");
+        alias("ماريمبا", "marimba");
+        alias("كاليمبا", "kalimba");
+        alias("سينث", "synth");
+        alias("طبول", "drums");
+        alias("طبل", "drums");
+        alias("طبلة", "tabla");
+        alias("دربكة", "darbuka");
+        alias("دف", "daf");
+        alias("رق", "riq");
+        alias("باس", "bass");
+        alias("كورس", "choir");
+        alias("كورال", "choir");
     }
 
     private InstrumentCatalog() {}
