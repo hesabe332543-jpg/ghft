@@ -25,8 +25,8 @@ public final class AudioEngine {
     private volatile boolean paused = false;
     private volatile float masterVolume = 0.78f;
     private volatile long renderedFrames = 0;
-    private AudioTrack track;
-    private Thread worker;
+    private volatile AudioTrack track;
+    private volatile Thread worker;
     private Listener listener;
 
     public synchronized void setListener(Listener listener) { this.listener = listener; }
@@ -154,10 +154,8 @@ public final class AudioEngine {
             try { local.flush(); } catch (Exception ignored) {}
             try { local.stop(); } catch (Exception ignored) {}
             try { local.release(); } catch (Exception ignored) {}
-            synchronized (this) {
-                if (track == local) track = null;
-                if (worker == Thread.currentThread()) worker = null;
-            }
+            if (track == local) track = null;
+            if (worker == Thread.currentThread()) worker = null;
             Listener callback = listener;
             if (completedNaturally && callback != null) callback.onFinished();
         }
