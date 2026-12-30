@@ -53,6 +53,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService parserExecutor = Executors.newSingleThreadExecutor();
     private int selectedTab = 0;
     private String currentScoreTitle = "لم تُحمّل مقطوعة بعد";
+    private String pendingExportName = "مقطوعة سكون";
+    private static final int REQUEST_WRITE_MUSIC = 81;
 
     private static final String DEMO = "{\n" +
         "  \"title\": \"رحلة المحارب\",\n" +
@@ -235,6 +237,7 @@ public final class MainActivity extends Activity {
         row2.addView(space(7));
         row2.addView(actionButton("مقطوعة تجريبية", PANEL_2, v -> { editor.setText(DEMO); toast("تم إدراج المقطوعة التجريبية"); }), new LinearLayout.LayoutParams(0, dp(46), 1));
         add(row2, 0, 8);
+        add(actionButton("تحويل وحفظ WAV في الموسيقى", GOLD, v -> exportWavDialog()), 0, 8);
         status = text("يدعم: drums · guitar · bass · brass · piano · strings · flute · bell · pad", 11, MUTED, false);
         add(status, 0, 10);
     }
@@ -379,6 +382,67 @@ public final class MainActivity extends Activity {
                 startService(intent);
             }
         } catch (Exception e) { toast("افتح مقطوعة أولًا لبدء المشغّل."); }
+    }
+
+    private void exportWavDialog() {
+        if (editor == null) return;
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint("اسم الملف الصوتي");
+        name.setTextColor(TEXT);
+        name.setHintTextColor(MUTED);
+        name.setText("مقطوعة سكون");
+        new AlertDialog.Builder(this)
+            .setTitle("تصدير المقطوعة إلى WAV")
+            .setMessage("سيتم توليد الصوت وحفظه داخل مجلد Music/Sokoon. قد يستغرق التحويل بعض الوقت حسب طول المقطوعة والهاتف.")
+            .setView(name)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("بدء التحويل", (d, w) -> {
+                pendingExportName = name.getText().toString().trim();
+                if (pendingExportName.isEmpty()) pendingExportName = "مقطوعة سكون";
+                if (Build.VERSION.SDK_INT < 29 && Build.VERSION.SDK_INT >= 23 &&
+                    checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_MUSIC);
+                } else {
+                    startWavExport(pendingExportName);
+                }
+            }).show();
+    }
+
+    private void startWavExport(String fileName) {
+        if (editor == null) return;
+        final String raw = editor.getText().toString();
+        if (status != null) status.setText("جارٍ تجهيز التحويل...");
+        parserExecutor.execute(() -> {
+            try {
+                ScoreParser.Score score = ScoreParser.parse(raw);
+                String result = WavExporter.exportToMusic(getApplicationContext(), score, fileName,
+                    prefs.getInt("volume", 78) / 100f,
+                    percent -> runOnUiThread(() -> {
+                        if (status != null) status.setText("تحويل الصوت إلى WAV: " + percent + "%");
+                    }));
+                runOnUiThread(() -> {
+                    if (status != null) status.setText(result);
+                    toast(result);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (status != null) status.setText("تعذر التصدير: " + e.getMessage());
+                    toast("تعذر التصدير: " + e.getMessage());
+                });
+            }
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_WRITE_MUSIC) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startWavExport(pendingExportName);
+            } else {
+                toast("لم تمنح إذن التخزين؛ لم يتم حفظ الملف.");
+            }
+        }
     }
 
     private void saveScoreDialog() {
