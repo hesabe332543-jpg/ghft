@@ -45,6 +45,7 @@ public final class SokoonPlaybackService extends Service {
             try {
                 ScoreParser.Score score = ScoreParser.parse(json);
                 currentTitle = score.title;
+                engine.setVolume(intent.getFloatExtra(EXTRA_VOLUME, 0.78f));
                 engine.play(score);
                 updateNotification("يعزف الآن");
             } catch (Exception e) {
