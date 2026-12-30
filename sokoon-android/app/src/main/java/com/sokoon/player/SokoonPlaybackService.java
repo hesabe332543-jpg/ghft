@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class SokoonPlaybackService extends Service {
     public static final String ACTION_PLAY = "com.sokoon.player.PLAY";
@@ -20,58 +23,86 @@ public final class SokoonPlaybackService extends Service {
     public static final String ACTION_VOLUME = "com.sokoon.player.VOLUME";
     public static final String EXTRA_SCORE = "score_json";
     public static final String EXTRA_VOLUME = "volume";
+
     private static final String CHANNEL_ID = "sokoon_playback";
     private static final int NOTIFICATION_ID = 61;
 
-    private AudioEngine engine;
-    private String currentTitle = "مشغّل المقطوعات";
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService scoreExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicLong requestGeneration = new AtomicLong(0);
+    private final Object playbackLock = new Object();
+
+    private AudioEngine engine;
+    private volatile String currentTitle = "مشغّل المقطوعات";
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
         engine = new AudioEngine();
-        engine.setListener(() -> mainHandler.post(() -> {
-            updateNotification("انتهت المقطوعة");
-        }));
+        engine.setListener(() -> mainHandler.post(() -> updateNotification("انتهت المقطوعة")));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) return START_NOT_STICKY;
         String action = intent.getAction();
+
         if (ACTION_PLAY.equals(action)) {
-            startAsForeground("جارٍ تجهيز المقطوعة");
+            startAsForeground("جارٍ فحص المقطوعة وتجهيز الصوت");
             String json = intent.getStringExtra(EXTRA_SCORE);
-            try {
-                ScoreParser.Score score = ScoreParser.parse(json);
-                currentTitle = score.title;
-                engine.setVolume(intent.getFloatExtra(EXTRA_VOLUME, 0.78f));
-                engine.play(score);
-                updateNotification("يعزف الآن");
-            } catch (Exception e) {
-                updateNotification("تعذر تشغيل المقطوعة: " + e.getMessage());
-                engine.stop();
-            }
+            float volume = intent.getFloatExtra(EXTRA_VOLUME, 0.78f);
+            long token = requestGeneration.incrementAndGet();
+
+            scoreExecutor.execute(() -> {
+                try {
+                    ScoreParser.Score score = ScoreParser.parse(json);
+                    synchronized (playbackLock) {
+                        if (token != requestGeneration.get()) return;
+                        currentTitle = score.title;
+                        engine.setVolume(volume);
+                        engine.play(score);
+                    }
+                    mainHandler.post(() -> {
+                        if (token == requestGeneration.get()) updateNotification("يعزف الآن");
+                    });
+                } catch (Exception e) {
+                    String message = e.getMessage() == null ? "تعذر تجهيز الصوت." : e.getMessage();
+                    mainHandler.post(() -> {
+                        if (token == requestGeneration.get()) {
+                            updateNotification("تعذر تشغيل المقطوعة: " + message);
+                            engine.stop();
+                        }
+                    });
+                }
+            });
+
         } else if (ACTION_PAUSE.equals(action)) {
             engine.pause();
             updateNotification("متوقف مؤقتًا");
+
         } else if (ACTION_RESUME.equals(action)) {
             engine.resume();
             updateNotification("يعزف الآن");
+
         } else if (ACTION_STOP.equals(action)) {
-            engine.stop();
+            synchronized (playbackLock) {
+                requestGeneration.incrementAndGet();
+                engine.stop();
+            }
             stopForeground(true);
             stopSelf();
+
         } else if (ACTION_VOLUME.equals(action)) {
             engine.setVolume(intent.getFloatExtra(EXTRA_VOLUME, 0.78f));
         }
+
         return START_NOT_STICKY;
     }
 
     private void startAsForeground(String state) {
         Notification notification = buildNotification(state);
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            startForeground(NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
@@ -89,6 +120,7 @@ public final class SokoonPlaybackService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
+
         builder.setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("سكون · " + currentTitle)
             .setContentText(state)
@@ -124,6 +156,8 @@ public final class SokoonPlaybackService extends Service {
     }
 
     @Override public void onDestroy() {
+        requestGeneration.incrementAndGet();
+        scoreExecutor.shutdownNow();
         if (engine != null) engine.stop();
         super.onDestroy();
     }
