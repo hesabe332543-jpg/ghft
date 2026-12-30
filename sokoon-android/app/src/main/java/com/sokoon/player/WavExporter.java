@@ -30,13 +30,23 @@ public final class WavExporter {
                                        ProgressListener progress) throws Exception {
         String name = safeName(requestedName);
         int sampleRate = EXPORT_SAMPLE_RATE;
-        long frames = (long)Math.ceil(score.durationSeconds * sampleRate);
+        boolean hasEffects = false;
+        for (ScoreParser.Event event : score.events) {
+            if (event.reverbSend > 0f || event.delaySend > 0f) {
+                hasEffects = true;
+                break;
+            }
+        }
+        double effectTailSeconds = hasEffects ? 0.36 : 0.0;
+        double exportDurationSeconds = score.durationSeconds + effectTailSeconds;
+        long frames = (long)Math.ceil(exportDurationSeconds * sampleRate);
         long dataBytes = frames * CHANNELS * (BITS / 8);
         if (dataBytes > 180L * 1024L * 1024L)
             throw new IllegalArgumentException("ملف WAV المتوقع كبير جدًا. قصّر المقطوعة لتقليل الحجم.");
 
         if (Build.VERSION.SDK_INT >= 29)
-            return saveWithMediaStore(context, score, name, masterVolume, progress, dataBytes, sampleRate);
+            return saveWithMediaStore(context, score, name, masterVolume, progress,
+                dataBytes, sampleRate, frames, exportDurationSeconds);
 
         if (Build.VERSION.SDK_INT >= 23 &&
             context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
@@ -61,7 +71,8 @@ public final class WavExporter {
 
     private static String saveWithMediaStore(Context context, ScoreParser.Score score,
                                              String name, float volume, ProgressListener progress,
-                                             long dataBytes, int sampleRate) throws Exception {
+                                             long dataBytes, int sampleRate, long totalFrames,
+                                             double exportDurationSeconds) throws Exception {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name + ".wav");
         values.put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav");
@@ -71,7 +82,7 @@ public final class WavExporter {
         values.put(MediaStore.Audio.Media.ARTIST, "Sokoon");
         values.put(MediaStore.Audio.Media.ALBUM, "مقطوعات سكون");
         values.put(MediaStore.Audio.Media.IS_MUSIC, 1);
-        values.put(MediaStore.Audio.Media.DURATION, Math.round(score.durationSeconds * 1000.0));
+        values.put(MediaStore.Audio.Media.DURATION, Math.round(exportDurationSeconds * 1000.0));
 
         Uri uri = context.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IllegalStateException("تعذر إنشاء ملف في مكتبة الموسيقى.");
@@ -80,7 +91,7 @@ public final class WavExporter {
             if (raw == null) throw new IllegalStateException("تعذر فتح ملف الصوت للكتابة.");
             try (OutputStream output = new BufferedOutputStream(raw, 65536)) {
                 renderWav(output, score, volume, progress,
-                    (long)Math.ceil(score.durationSeconds * sampleRate), dataBytes, sampleRate);
+                    totalFrames, dataBytes, sampleRate);
             }
             ContentValues done = new ContentValues();
             done.put(MediaStore.MediaColumns.IS_PENDING, 0);
