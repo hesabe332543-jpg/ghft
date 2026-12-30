@@ -76,3 +76,14 @@ python -m unittest discover -s tests -v
 **https://hesabe332543-jpg.github.io/ghft/sokoon/**
 
 تعليمات المشغّل وملفات ربط Android موجودة في [`sokoon/README.md`](sokoon/README.md).
+
+## تطبيق سكون الأصلي لنظام Android
+
+أُضيف مشروع **سكون الأصلي** بلغة Java داخل [sokoon-android/](sokoon-android/). هذا المشروع مستقل عن لعبة حارس القلعة وبوت Telegram.
+
+لبناء APK:
+1. افتح [GitHub Actions](https://github.com/hesabe332543-jpg/ghft/actions/workflows/build-sokoon.yml).
+2. اختر **Build Sokoon Android APK** ثم **Run workflow**.
+3. بعد نجاح البناء، نزّل ملف `sokoon-debug-apk` من قسم Artifacts.
+
+المجلد القديم `sokoon/` يحتفظ بنسخة الويب التجريبية؛ أما تطوير تطبيق الهاتف الأصلي فيكون داخل `sokoon-android/`.
