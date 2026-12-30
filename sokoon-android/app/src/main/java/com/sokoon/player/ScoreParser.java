@@ -387,7 +387,7 @@ public final class ScoreParser {
                 throw new JSONException("velocity يجب أن يكون بين 0 و1 وpan بين -1 و1.");
 
             double absoluteBeat = sectionOffsetBeat + beat;
-            long beatKey = Math.round(beat * 100000.0);
+            long beatKey = Math.round(absoluteBeat * 100000.0);
             int chordPosition = chordPositions.containsKey(beatKey) ? chordPositions.get(beatKey) : 0;
             chordPositions.put(beatKey, chordPosition + 1);
 
