@@ -178,18 +178,21 @@ public final class AudioEngine {
             double seconds = age / (double)SAMPLE_RATE;
             double env;
             if (instrumentCode >= 20) {
-                env = percussionEnvelope(event.note, seconds);
-            } else if (instrumentCode == 1) {
-                env = Math.exp(-seconds * (3.4 + 3.0 / Math.max(.15, event.durationSeconds)));
-            } else if (instrumentCode == 2 || instrumentCode == 7) {
-                double attack = Math.min(1.0, seconds / Math.min(.5, Math.max(.04, event.durationSeconds * .25)));
-                env = attack * (0.72 + 0.28 * (1.0 - t));
+                env = percussionEnvelope(event.instrument, event.note, seconds);
+            } else if (instrumentCode == 1 || instrumentCode == 11) {
+                env = Math.exp(-seconds * (instrumentCode == 1 ? 3.4 : 2.1));
+            } else if (instrumentCode == 2 || instrumentCode == 7 || instrumentCode == 12 || instrumentCode == 15) {
+                double attack = Math.min(1.0, seconds / Math.min(.7, Math.max(.035, event.durationSeconds * .22)));
+                env = attack * (0.82 - 0.28 * t);
             } else if (instrumentCode == 3) {
-                env = Math.min(1.0, seconds / .045) * Math.exp(-seconds * 2.3);
-            } else if (instrumentCode == 4) {
-                env = Math.min(1.0, seconds / .09) * Math.exp(-seconds * 1.4);
+                env = Math.min(1.0, seconds / .055) * (0.9 - .12 * t);
+            } else if (instrumentCode == 4 || instrumentCode == 8) {
+                double decay = instrumentCode == 4 ? 2.8 : 3.8;
+                env = Math.min(1.0, seconds / .006) * Math.exp(-seconds * decay);
+            } else if (instrumentCode == 6) {
+                env = Math.min(1.0, seconds / .012) * (0.92 - .18 * t);
             } else {
-                env = Math.min(1.0, seconds / .025) * Math.exp(-seconds * 2.0);
+                env = Math.min(1.0, seconds / .035) * (0.95 - .2 * t);
             }
 
             double value;
@@ -197,22 +200,40 @@ public final class AudioEngine {
                 value = percussion(seconds, t);
             } else {
                 double hz = baseHz;
-                if (instrumentCode == 5) hz *= 1.0 + 0.006 * Math.sin(2 * Math.PI * 5.2 * seconds);
+                if (instrumentCode == 2 || instrumentCode == 5 || instrumentCode == 9 || instrumentCode == 12)
+                    hz *= 1.0 + 0.0035 * Math.sin(2 * Math.PI * 5.0 * seconds);
                 phase += 2 * Math.PI * hz / SAMPLE_RATE;
                 phase2 += 2 * Math.PI * hz * 2.01 / SAMPLE_RATE;
                 double fundamental = Math.sin(phase);
                 double harmonic = Math.sin(phase2);
                 switch (instrumentCode) {
-                    case 1: value = fundamental * .78 + harmonic * .16 + Math.sin(phase * 3.01) * .06; break;
-                    case 2: value = saw(phase) * .48 + fundamental * .35 + harmonic * .17; break;
-                    case 3: value = fundamental * .9 + Math.sin(phase * 3.0) * .1; break;
-                    case 4: value = fundamental * .65 + Math.sin(phase * 2.76) * .25 + Math.sin(phase * 4.1) * .1; break;
-                    case 5: value = fundamental * .95 + Math.sin(phase * 2.0) * .05; break;
-                    case 6: value = triangle(phase) * .68 + fundamental * .32; break;
-                    case 7: value = saw(phase) * .34 + fundamental * .5 + harmonic * .16; break;
-                    case 8: value = Math.sin(phase) * .72 + Math.sin(phase * 3.0) * .2 + Math.sin(phase * 4.0) * .08; break;
-                    case 9: value = triangle(phase) * .75 + fundamental * .25; break;
-                    default: value = saw(phase) * .42 + fundamental * .58; break;
+                    case 1: // acoustic piano-like struck string
+                        value = fundamental * .78 + harmonic * .16 + Math.sin(phase * 3.01) * .06; break;
+                    case 2: // bowed strings
+                        value = saw(phase) * .48 + fundamental * .35 + harmonic * .17; break;
+                    case 3: // airy flutes and whistles
+                        value = fundamental * .88 + Math.sin(phase * 3.0) * .09 + Math.sin(phase * 4.0) * .03; break;
+                    case 4: // bells, mallets and tuned metal/wood
+                        value = fundamental * .58 + Math.sin(phase * 2.76) * .27 + Math.sin(phase * 4.1) * .15; break;
+                    case 5: // reeds and double-reed winds
+                        value = saw(phase) * .26 + fundamental * .57 + Math.sin(phase * 3.0) * .17; break;
+                    case 6: // bass family
+                        value = triangle(phase) * .72 + fundamental * .28; break;
+                    case 7: // organs, pads and sustained textures
+                        value = saw(phase) * .34 + fundamental * .48 + harmonic * .18; break;
+                    case 8: // plucked strings: guitar, oud, koto, lute, etc.
+                        value = fundamental * .68 + Math.sin(phase * 2.99) * .23 + Math.sin(phase * 5.01) * .09; break;
+                    case 9: // brass
+                        value = saw(phase) * .55 + triangle(phase) * .3 + fundamental * .15; break;
+                    case 10: // electronic synthesizers
+                        value = saw(phase) * .42 + fundamental * .58; break;
+                    case 11: // electric keyboard / tine-like
+                        value = fundamental * .65 + Math.sin(phase * 3.93) * .24 + Math.sin(phase * 6.1) * .11; break;
+                    case 12: // free-reed instruments
+                        value = saw(phase) * .45 + Math.sin(phase * 1.99) * .4 + Math.sin(phase * 3.01) * .15; break;
+                    case 15: // choir / voice-like formants
+                        value = fundamental * .48 + Math.sin(phase * 2.0) * .27 + Math.sin(phase * 3.0) * .17 + Math.sin(phase * 5.0) * .08; break;
+                    default: value = fundamental; break;
                 }
             }
             age++;
@@ -220,33 +241,63 @@ public final class AudioEngine {
         }
 
         private double percussion(double seconds, double progress) {
-            String n = event.note;
-            if (n.equals("kick")) {
-                double pitch = 45 + 95 * Math.exp(-seconds * 28);
+            String n = event.note.toLowerCase(java.util.Locale.ROOT);
+            String instrument = event.instrument.toLowerCase(java.util.Locale.ROOT);
+            if (n.equals("kick") || n.equals("bass") || n.equals("dum") || n.equals("doom") ||
+                instrument.equals("kick_drum") || instrument.equals("bass_drum") ||
+                instrument.equals("taiko") || instrument.equals("odaiko") ||
+                instrument.equals("surdo") || instrument.equals("timpani")) {
+                double start = instrument.equals("timpani") ? Math.max(55, baseHz) : 48;
+                double pitch = start + 105 * Math.exp(-seconds * 22);
                 phase += 2 * Math.PI * pitch / SAMPLE_RATE;
-                return Math.sin(phase) * Math.exp(-seconds * 8.0);
+                return Math.sin(phase) * Math.exp(-seconds * (instrument.equals("taiko") ? 4.2 : 7.5));
             }
-            if (n.equals("tom")) {
-                double pitch = 70 + 100 * Math.exp(-seconds * 12);
-                phase += 2 * Math.PI * pitch / SAMPLE_RATE;
-                return Math.sin(phase) * Math.exp(-seconds * 5.0);
+            if (n.equals("tom") || n.equals("low") || n.equals("ge") || n.equals("gum") ||
+                n.equals("dha") || n.equals("dhoom") || n.equals("tun") ||
+                instrument.equals("tabla") || instrument.equals("darbuka") ||
+                instrument.equals("doumbek") || instrument.equals("dhol") ||
+                instrument.equals("dholak") || instrument.equals("mridangam") ||
+                instrument.equals("pakhawaj") || instrument.equals("conga") ||
+                instrument.equals("bongo") || instrument.equals("cajon") ||
+                instrument.equals("davul") || instrument.equals("tapan") ||
+                instrument.equals("nagara") || instrument.equals("talking_drum")) {
+                double pitch = (n.equals("dha") || n.equals("dum") || n.equals("ge")) ? 95 : 155;
+                phase += 2 * Math.PI * (pitch + 45 * Math.exp(-seconds * 15)) / SAMPLE_RATE;
+                double body = Math.sin(phase) * Math.exp(-seconds * 5.2);
+                double slap = randomSigned() * Math.exp(-seconds * 16) * .38;
+                return body * .72 + slap;
             }
             double noise = randomSigned();
-            if (n.equals("hat") || n.equals("hi-hat") || n.equals("hihat") || n.equals("ride") || n.equals("crash")) {
-                double decay = n.equals("crash") ? 2.4 : n.equals("ride") ? 5.0 : 18.0;
-                return noise * Math.exp(-seconds * decay) * .72;
+            if (n.equals("hat") || n.equals("hi-hat") || n.equals("hihat") ||
+                n.equals("ride") || n.equals("crash") || n.equals("chick") ||
+                instrument.contains("cymbal") || instrument.equals("gong") ||
+                instrument.equals("tam_tam") || instrument.equals("riq") ||
+                instrument.equals("tambourine") || instrument.equals("shaker") ||
+                instrument.equals("maracas") || instrument.equals("cabasa") ||
+                instrument.equals("shekere") || instrument.equals("caxixi")) {
+                double decay = (n.equals("crash") || instrument.equals("crash_cymbal") ||
+                    instrument.equals("gong") || instrument.equals("tam_tam")) ? 2.0 :
+                    (n.equals("ride") || instrument.equals("ride_cymbal")) ? 4.5 : 13.0;
+                double metallic = Math.sin(phase += 2 * Math.PI * 317 / SAMPLE_RATE) * .22;
+                return (noise * .72 + metallic) * Math.exp(-seconds * decay);
             }
-            if (n.equals("clap") || n.equals("snare")) {
-                phase += 2 * Math.PI * 185 / SAMPLE_RATE;
-                return (noise * .72 + Math.sin(phase) * .28) * Math.exp(-seconds * (n.equals("clap") ? 12 : 9));
+            if (n.equals("clap") || n.equals("snare") || n.equals("ta") || n.equals("na") ||
+                n.equals("tin") || n.equals("tek") || n.equals("tak") || n.equals("rim") ||
+                instrument.equals("snare_drum") || instrument.equals("claves") ||
+                instrument.equals("woodblock") || instrument.equals("temple_blocks") ||
+                instrument.equals("castanets") || instrument.equals("triangle")) {
+                phase += 2 * Math.PI * (instrument.equals("triangle") ? 620 : 185) / SAMPLE_RATE;
+                return (noise * .72 + Math.sin(phase) * .28) * Math.exp(-seconds * 9.5);
             }
             return noise * Math.exp(-seconds * 10);
         }
 
-        private double percussionEnvelope(String note, double seconds) {
-            if (note.equals("crash")) return Math.exp(-seconds * 1.8);
-            if (note.equals("ride")) return Math.exp(-seconds * 3.0);
-            if (note.equals("hat") || note.equals("hi-hat") || note.equals("hihat")) return Math.exp(-seconds * 12);
+        private double percussionEnvelope(String instrument, String note, double seconds) {
+            if (note.equals("crash") || instrument.equals("crash_cymbal") ||
+                instrument.equals("gong") || instrument.equals("tam_tam")) return Math.exp(-seconds * 1.8);
+            if (note.equals("ride") || instrument.equals("ride_cymbal")) return Math.exp(-seconds * 4.0);
+            if (note.equals("hat") || note.equals("hi-hat") || note.equals("hihat") ||
+                instrument.equals("shaker") || instrument.equals("maracas")) return Math.exp(-seconds * 12);
             return Math.exp(-seconds * 5.0);
         }
 
@@ -261,18 +312,7 @@ public final class AudioEngine {
         private static double triangle(double p) { return 2.0 / Math.PI * Math.asin(Math.sin(p)); }
 
         private static int code(String instrument) {
-            switch (instrument) {
-                case "piano": return 1;
-                case "strings": case "viola": case "cello": case "double_bass": return 2;
-                case "flute": case "piccolo": return 3;
-                case "bell": case "marimba": return 4;
-                case "bass": return 6;
-                case "pad": case "organ": case "harp": return 7;
-                case "guitar": case "electric_guitar": case "acoustic_guitar": return 8;
-                case "drums": case "percussion": return 20;
-                case "brass": case "trumpet": case "trombone": case "saxophone": case "clarinet": case "oboe": return 9;
-                default: return 10;
-            }
+            return InstrumentCatalog.family(instrument);
         }
     }
 }
