@@ -156,9 +156,11 @@ public final class SokoonPlaybackService extends Service {
     }
 
     @Override public void onDestroy() {
-        requestGeneration.incrementAndGet();
         scoreExecutor.shutdownNow();
-        if (engine != null) engine.stop();
+        synchronized (playbackLock) {
+            requestGeneration.incrementAndGet();
+            if (engine != null) engine.stop();
+        }
         super.onDestroy();
     }
 
