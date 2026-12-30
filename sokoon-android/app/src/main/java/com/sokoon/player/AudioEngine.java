@@ -42,8 +42,10 @@ public final class AudioEngine {
 
         int minBytes = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        if (minBytes <= 0) minBytes = RENDER_BLOCK_FRAMES * 4 * 4;
-        int bufferBytes = Math.max(minBytes, RENDER_BLOCK_FRAMES * 4 * 4);
+        // Keep roughly 90 ms queued to absorb short CPU scheduling delays on modest phones.
+        int targetBufferBytes = RENDER_BLOCK_FRAMES * 4 * 8;
+        if (minBytes <= 0) minBytes = targetBufferBytes;
+        int bufferBytes = Math.max(minBytes, targetBufferBytes);
 
         AudioAttributes attributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
